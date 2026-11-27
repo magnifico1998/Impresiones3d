@@ -15,7 +15,7 @@ import { confirmar } from './Dialogos';
 import { clienteDeSolicitud, confirmarPedidoNuevoDeCliente } from '../utils/unirPedidos';
 import SeccionesPersonalizables from './SeccionesPersonalizables';
 import { PestanasTienda } from './SelectorTienda';
-import { TIENDA_PRINCIPAL, catalogoIdDe, tiendaDe } from '../utils/tiendas';
+import { catalogoIdDe, tiendaDe } from '../utils/tiendas';
 
 // Los mismos 7 roles editables que "Paleta personalizada" en Configuración
 // (ver ConfiguracionPage.jsx), pero acá para el catálogo web público -- se
@@ -245,7 +245,7 @@ export default function CatalogoAdminPage() {
   const guardarNombre = async () => {
     setGuardandoNombre(true);
     try {
-      await httpsCallable(functions, 'reservarNombreCatalogo')({ nombre: nombreNormalizado });
+      await httpsCallable(functions, 'reservarNombreCatalogo')({ nombre: nombreNormalizado, tiendaId: tiendaCatalogo });
       showToast(`✓ Tu catálogo ahora está en /${nombreNormalizado}`);
       setNombreNuevo('');
     } catch (e) {
@@ -339,9 +339,7 @@ export default function CatalogoAdminPage() {
 
         <div className="sep"></div>
 
-        {/* Dirección con el nombre del emprendimiento (manager3d.com.ar/mi-tienda). Sólo la tienda principal
-            puede reservar un nombre: las demás se comparten con su link de siempre. */}
-        {tiendaCatalogo === TIENDA_PRINCIPAL && (<>
+        {/* Dirección con el nombre del emprendimiento (manager3d.com.ar/mi-tienda). Cada tienda reserva el suyo. */}
         <div style={{ margin: '12px 0' }}>
           <div style={{ fontSize: '13px', fontWeight: 600 }}>Dirección de tu catálogo</div>
           <div style={{ fontSize: '12px', color: 'var(--text3)', margin: '2px 0 6px' }}>
@@ -371,7 +369,6 @@ export default function CatalogoAdminPage() {
         </div>
 
         <div className="sep"></div>
-        </>)}
 
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginTop: '12px' }}>
           <input readOnly value={catalogoUrl} style={{ flex: 1, minWidth: '220px', fontFamily: 'var(--mono)', fontSize: '12px' }} />

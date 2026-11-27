@@ -3,7 +3,7 @@ const { db, Timestamp } = require('../admin');
 const { normalizarNombre, motivoNombreInvalido } = require('../nombreCatalogo');
 
 // Nombre del catálogo en la dirección (manager3d.com.ar/{nombre}). Cada nombre vive en catalogoNombres/{nombre} =
-// { uid, alias, hasta }: la app lo resuelve con un getDoc directo (lectura pública, ver firestore.rules) y sólo esta
+// { uid, alias, hasta } (uid es el id del catálogo: la cuenta, o `{cuenta}_t2` para la segunda tienda): la app lo resuelve con un getDoc directo (lectura pública, ver firestore.rules) y sólo esta
 // función escribe, así dos cuentas nunca se quedan con el mismo nombre a la vez.
 //
 // Al cambiar de nombre, el anterior queda como alias de la misma cuenta durante DIAS_ALIAS días para no romper los links
@@ -28,6 +28,10 @@ async function resolverCuenta(request) {
 exports.reservarNombreCatalogo = onCall(async (request) => {
   const cuentaUid = await resolverCuenta(request);
 
+  // Cada tienda de la cuenta tiene su propio catálogo y puede reservar su nombre.
+  const tiendaId = request.data?.tiendaId === 't2' ? 't2' : 'principal';
+  const catalogoId = tiendaId === 't2' ? `${cuentaUid}_t2` : cuentaUid;
+
   const nombre = normalizarNombre(request.data?.nombre);
   const motivo = motivoNombreInvalido(nombre);
   if (motivo) throw new HttpsError('invalid-argument', motivo);
@@ -39,7 +43,7 @@ exports.reservarNombreCatalogo = onCall(async (request) => {
 
   await db.runTransaction(async (tx) => {
     const refNuevo = db.doc(`catalogoNombres/${nombre}`);
-    const refTienda = db.doc(`catalogoTiendas/${cuentaUid}`);
+    const refTienda = db.doc(`catalogoTiendas/${catalogoId}`);
     const [snapNuevo, snapTienda] = await Promise.all([tx.get(refNuevo), tx.get(refTienda)]);
     if (!snapTienda.exists) {
       throw new HttpsError('failed-precondition', 'Primero activá tu catálogo web (Catálogo web → Activar catálogo).');
@@ -48,17 +52,17 @@ exports.reservarNombreCatalogo = onCall(async (request) => {
     const ahora = Date.now();
     const previo = snapNuevo.exists ? snapNuevo.data() : null;
     const vigente = previo && (!previo.alias || (previo.hasta?.toMillis?.() || 0) > ahora);
-    if (vigente && previo.uid !== cuentaUid) {
+    if (vigente && previo.uid !== catalogoId) {
       throw new HttpsError('already-exists', 'Ese nombre ya lo usa otro catálogo: elegí otro.');
     }
 
     const actual = snapTienda.data().nombreUrl || null;
-    if (actual === nombre && previo?.uid === cuentaUid && !previo.alias) return; // ya era el suyo
+    if (actual === nombre && previo?.uid === catalogoId && !previo.alias) return; // ya era el suyo
 
-    tx.set(refNuevo, { uid: cuentaUid, alias: false, hasta: null, actualizado: Timestamp.now() });
+    tx.set(refNuevo, { uid: catalogoId, alias: false, hasta: null, actualizado: Timestamp.now() });
     if (actual && actual !== nombre) {
       tx.set(db.doc(`catalogoNombres/${actual}`), {
-        uid: cuentaUid, alias: true, hasta: Timestamp.fromMillis(ahora + DIAS_ALIAS * 24 * 60 * 60 * 1000), actualizado: Timestamp.now()
+        uid: catalogoId, alias: true, hasta: Timestamp.fromMillis(ahora + DIAS_ALIAS * 24 * 60 * 60 * 1000), actualizado: Timestamp.now()
       });
     }
     tx.set(refTienda, { nombreUrl: nombre, actualizado: new Date(ahora).toISOString() }, { merge: true });

@@ -814,7 +814,7 @@ Código: `src/utils/tiendas.js` (reglas puras), `src/context/AppContext.jsx` (pe
   la cuenta), por eso sólo se descuentan en "Todas": en la pestaña de una tienda "Gastos compras" queda en cero y se
   avisa en pantalla. El totalizador de monotributo es de la cuenta (un solo CUIT).
 - **Catálogo web:** la tienda principal sigue en `catalogoTiendas/{uid}`; la segunda en `catalogoTiendas/{uid}_t2`
-  (link `/catalogo/{uid}_t2`; el nombre corto `/{nombre}` sólo se puede reservar para la principal). Cada catálogo
+  (link `/catalogo/{uid}_t2`; cada tienda puede reservar su nombre corto `/{nombre}`, que apunta a su catálogo). Cada catálogo
   publica los datos de contacto y el logo de su tienda y los colores de la cuenta. Publicar productos en un catálogo
   no toca los de la otra tienda. Las solicitudes llegan al catálogo de cada tienda y el aviso por mail va a la cuenta.
 - **PDF y mensajes:** los PDF de presupuestos y pedidos y el listado de productos llevan el nombre, el logo y el
