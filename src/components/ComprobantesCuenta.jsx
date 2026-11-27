@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '../firebase';
-import { useCuenta, useUi } from '../context/contextos';
+import { useConfig, useCuenta, usePedidos, useUi } from '../context/contextos';
+import { PestanasTienda } from './SelectorTienda';
+import { VISTA_TODAS, tiendaDe } from '../utils/tiendas';
 import TablaComprobantes from './TablaComprobantes';
 import TarjetaColapsable from './TarjetaColapsable';
 
@@ -39,7 +41,17 @@ const COLUMNA_PEDIDO = {
 export default function ComprobantesCuenta() {
   const { cuentaId } = useCuenta();
   const { showToast } = useUi();
-  const [facturas, setFacturas] = useState([]);
+  const [todas, setFacturas] = useState([]);
+  const { tiendaVista } = useConfig();
+  const { pedidosTodos } = usePedidos();
+
+  // El CUIT y el punto de venta son de la cuenta, pero cada comprobante pertenece a la tienda de su pedido
+  // (la nota de crédito guarda el pedido de la factura que anula). Si el pedido ya no se encuentra, es de la principal.
+  const facturas = useMemo(() => {
+    if (tiendaVista === VISTA_TODAS) return todas;
+    const tiendaDePedido = new Map(pedidosTodos.map((p) => [String(p.id), tiendaDe(p)]));
+    return todas.filter((f) => (tiendaDePedido.get(String(f.origen?.pedidoId)) || tiendaDe(null)) === tiendaVista);
+  }, [todas, pedidosTodos, tiendaVista]);
 
   useEffect(() => {
     if (!cuentaId) return undefined;
@@ -51,6 +63,7 @@ export default function ComprobantesCuenta() {
 
   return (
     <TarjetaColapsable titulo="Comprobantes" resumen={facturas.length ? `${facturas.length} comprobante${facturas.length === 1 ? '' : 's'}` : ''} clave="arca.comprobantes">
+      <PestanasTienda />
       <TablaComprobantes
         facturas={facturas}
         origenes={ORIGENES}

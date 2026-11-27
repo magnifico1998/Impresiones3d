@@ -823,7 +823,10 @@ Código: `src/utils/tiendas.js` (reglas puras), `src/context/AppContext.jsx` (pe
   de la tienda del pedido.
 - **Quitar una tienda** sólo se puede si no tiene pedidos, presupuestos, clientes ni productos; al quitarla se borra
   su catálogo público.
-- **Pendiente:** el listado de comprobantes de ARCA (Mi emprendimiento → Facturación) todavía no se separa por tienda.
+- **Facturación ARCA:** el CUIT, el punto de venta y el emisor son de la cuenta (se factura con los mismos datos desde
+  cualquier tienda). El listado de comprobantes (Mi emprendimiento → Facturación) lleva las mismas pestañas: cada factura
+  y nota de crédito pertenece a la tienda de su pedido (`origen.pedidoId`), y si el pedido no se encuentra, a la principal.
+  El totalizador de monotributo suma todo, porque el tope es por CUIT.
 
 ## Aviso por mail: pedido listo
 
