@@ -9,6 +9,8 @@ import { borrarImagenDeFirebase } from '../utils/imageCompress';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import { db } from '../firebase';
 import { resumenDeProductos } from '../utils/resumenPresupuesto';
+import { PestanasTienda } from './SelectorTienda';
+import { tiendaDe } from '../utils/tiendas';
 
 // Presupuestos guardados (users/{uid}/presupuestos), separados de los
 // pedidos: un presupuesto todavía no es una venta. Ciclo:
@@ -27,10 +29,10 @@ const ahoraMs = () => Date.now();
 
 export default function PresupuestosPage({ onOpenNuevo, onOpenEditar, onVerPedido }) {
   const { presupuestos, updatePresupuesto, removePresupuesto } = usePresupuestos();
-  const { addPedido, pedidos } = usePedidos();
-  const { biblioteca } = useBiblioteca();
-  const { cfg, getNewId, empresa, fmt } = useConfig();
-  const { clientes, addCliente } = useClientes();
+  const { addPedido, pedidosTodos: pedidos } = usePedidos();
+  const { bibliotecaTodos: biblioteca } = useBiblioteca();
+  const { cfg, getNewId, empresaDe, fmt } = useConfig();
+  const { clientesTodos: clientes, addCliente } = useClientes();
   const { showToast } = useUi();
   const { cuentaId } = useCuenta();
 
@@ -90,6 +92,8 @@ export default function PresupuestosPage({ onOpenNuevo, onOpenEditar, onVerPedid
       envio: 0,
       insumos: [],
       presupuestoId: p.id,
+      // El pedido nace en la tienda del presupuesto.
+      tiendaId: tiendaDe(p),
       creado: new Date().toLocaleDateString('es-AR'),
       creadoTs: ahoraMs()
     });
@@ -103,7 +107,7 @@ export default function PresupuestosPage({ onOpenNuevo, onOpenEditar, onVerPedid
 
     // Mismo criterio que ModalArmarPedido.jsx: si el cliente no existe, se da
     // de alta con los datos de contacto del presupuesto.
-    const existeCliente = clienteTrim && clientes.some(c => c.nombre.trim().toLowerCase() === clienteTrim.toLowerCase());
+    const existeCliente = clienteTrim && clientes.some(c => tiendaDe(c) === tiendaDe(p) && c.nombre.trim().toLowerCase() === clienteTrim.toLowerCase());
     if (clienteTrim && !existeCliente) {
       addCliente({
         id: getNewId(),
@@ -114,6 +118,7 @@ export default function PresupuestosPage({ onOpenNuevo, onOpenEditar, onVerPedid
         cp: '',
         tel: p.telefono || '',
         email: p.email || '',
+        tiendaId: tiendaDe(p),
         fechaAlta: new Date().toLocaleDateString('es-AR'),
         fechaAltaTs: ahoraMs()
       });
@@ -135,7 +140,7 @@ export default function PresupuestosPage({ onOpenNuevo, onOpenEditar, onVerPedid
   };
 
   const bajarPdf = (p) => generarPdfPresupuesto({
-    empresa, fmt,
+    empresa: empresaDe(tiendaDe(p)), fmt,
     numero: p.numero,
     fecha: fechaVisible(p.fecha),
     cliente: p.cliente, telefono: p.telefono, email: p.email, notas: p.notas,
@@ -166,6 +171,8 @@ export default function PresupuestosPage({ onOpenNuevo, onOpenEditar, onVerPedid
           Nuevo presupuesto
         </button>
       </div>
+
+      <PestanasTienda />
 
       <div className="grid4" style={{ marginBottom: '20px' }}>
         <div className="metric-card-modern">

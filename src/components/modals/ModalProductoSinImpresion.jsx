@@ -7,6 +7,8 @@ import { comprimirImagen, subirImagenAFirebase } from '../../utils/imageCompress
 import { camposSinImpresion, margenDesdePrecio, precioDesdeMargen } from '../../utils/productoSinImpresion';
 
 import CampoNumero from '../CampoNumero';
+import { SelectorTienda } from '../SelectorTienda';
+import { tiendaParaAlta } from '../../utils/tiendas';
 const MAX_IMAGENES = 15;
 const MARGEN_INICIAL = 50;
 
@@ -15,11 +17,13 @@ const MARGEN_INICIAL = 50;
 // Colores, variantes y stock se cargan después con "Editar" y "Stock", igual que en cualquier producto.
 export default function ModalProductoSinImpresion({ isOpen, onClose, productoId }) {
   const capaModal = useCapaModal({ onClose, activo: isOpen });
-  const { biblioteca, addProducto, updateProducto } = useBiblioteca();
-  const { getNewId, fmt } = useConfig();
+  const { bibliotecaTodos: biblioteca, addProducto, updateProducto } = useBiblioteca();
+  const { getNewId, fmt, tiendaVista } = useConfig();
   const { showToast } = useUi();
   const { cuentaId, planContratado } = useCuenta();
   const existente = productoId != null ? biblioteca.find((p) => p.id === productoId) : null;
+  // Tienda del producto nuevo: la de la pestaña activa (o la principal en "Todas").
+  const [tiendaSel, setTiendaSel] = useState(tiendaParaAlta(tiendaVista));
 
   const [nombre, setNombre] = useState('');
   const [desc, setDesc] = useState('');
@@ -122,7 +126,7 @@ export default function ModalProductoSinImpresion({ isOpen, onClose, productoId 
           showToast(`Llegaste al máximo de ${limite} productos en biblioteca de tu plan. Borrá alguno o contratá un plan superior.`, 'error');
           return;
         }
-        await addProducto({ id: getNewId(), fechaGuardado: new Date().toLocaleDateString('es-AR'), ...basicos });
+        await addProducto({ id: getNewId(), tiendaId: tiendaSel, fechaGuardado: new Date().toLocaleDateString('es-AR'), ...basicos });
         showToast('✓ Producto guardado en la biblioteca.');
       }
       onClose();
@@ -141,6 +145,8 @@ export default function ModalProductoSinImpresion({ isOpen, onClose, productoId 
           Para lo que vendés pero no imprimís. Se usa igual que cualquier producto en pedidos, presupuestos, stock y catálogo,
           pero no se recalcula con "Actualizar precios": el costo lo actualizás vos acá.
         </div>
+
+        {!existente && <SelectorTienda value={tiendaSel} onChange={setTiendaSel} />}
 
         <label className="fl">Nombre del producto</label>
         <input type="text" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej: Termo acero 500 ml" />

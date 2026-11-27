@@ -18,7 +18,7 @@ import CampoNumero from '../CampoNumero';
 
 export default function ModalConsumoPedido({ pedido, onClose }) {
   const { compras } = useCompras();
-  const { biblioteca } = useBiblioteca();
+  const { bibliotecaTodos: biblioteca } = useBiblioteca();
   const { cfg } = useConfig();
   const { showToast } = useUi();
   const { movimientos, agregarMovimiento } = useMovimientosInventario();

@@ -1,15 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { confirmar } from '../Dialogos';
 import { useBiblioteca, useConfig, useUi, useCuenta } from '../../context/contextos';
 import { comprimirImagen, subirImagenAFirebase } from '../../utils/imageCompress';
 import { cupoGcode, formatoBytes, subirArchivoGcode } from '../../utils/archivosGcode';
 import { useCapaModal } from '../CapaModal';
 import BotonSubirImagenes from '../BotonSubirImagenes';
+import { SelectorTienda } from '../SelectorTienda';
+import { tiendaDe, tiendaParaAlta } from '../../utils/tiendas';
 
 export default function ModalBibGuardar({ isOpen, onClose, presupuestoActual, onGuardado }) {
   const capaModal = useCapaModal({ onClose, activo: isOpen });
-  const { biblioteca, addProducto, updateProducto } = useBiblioteca();
-  const { getNewId, fmt } = useConfig();
+  const { bibliotecaTodos, addProducto, updateProducto } = useBiblioteca();
+  const { getNewId, fmt, tiendaVista } = useConfig();
+  // Tienda del producto nuevo: la de la pestaña activa (o la principal en "Todas").
+  const [tiendaSel, setTiendaSel] = useState(tiendaParaAlta(tiendaVista));
+  // Categorías y nombres repetidos se miran dentro de la tienda elegida.
+  const biblioteca = useMemo(() => bibliotecaTodos.filter(p => tiendaDe(p) === tiendaSel), [bibliotecaTodos, tiendaSel]);
   const { showToast } = useUi();
   const { cuentaId, planContratado, suscripcion } = useCuenta();
   const [nombre, setNombre] = useState('');
@@ -37,6 +43,7 @@ export default function ModalBibGuardar({ isOpen, onClose, presupuestoActual, on
 
   useEffect(() => {
     if (isOpen && presupuestoActual) {
+      setTiendaSel(tiendaParaAlta(tiendaVista));
       const nombreSug = presupuestoActual.nombreArchivo
         ? presupuestoActual.nombreArchivo.replace(/\.(3mf|gcode|gco)$/i, '').replace(/\s*→.*$/, '').trim()
         : 'Producto';
@@ -51,6 +58,8 @@ export default function ModalBibGuardar({ isOpen, onClose, presupuestoActual, on
       setGuardarGcode(true);
       setUsarFoto(true);
     }
+    // La pestaña de tienda sólo da el valor inicial: cambiarla con el modal abierto no debe pisar lo cargado.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, presupuestoActual]);
 
   const [subiendoImagen, setSubiendoImagen] = useState(false);
@@ -177,6 +186,7 @@ export default function ModalBibGuardar({ isOpen, onClose, presupuestoActual, on
     const imagenes = await agregarFoto(imagenesElegidas);
 
     const snap = {
+      tiendaId: tiendaSel,
       id: getNewId(),
       nombre: nameTrimmed,
       desc: desc.trim(),
@@ -262,7 +272,7 @@ export default function ModalBibGuardar({ isOpen, onClose, presupuestoActual, on
       }
     } else {
       const limite = planContratado?.limites?.productosBiblioteca;
-      if (limite != null && biblioteca.length >= limite) {
+      if (limite != null && bibliotecaTodos.length >= limite) {
         showToast(`Llegaste al máximo de ${limite} productos en biblioteca de tu plan. Borrá alguno o contratá un plan superior.`, 'error');
         return;
       }
@@ -279,6 +289,8 @@ export default function ModalBibGuardar({ isOpen, onClose, presupuestoActual, on
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-title">Guardar en biblioteca</div>
         <div className="modal-sub">Guardá este producto para reutilizarlo en futuros pedidos.</div>
+
+        <SelectorTienda value={tiendaSel} onChange={setTiendaSel} />
 
         <label className="fl">Nombre del producto</label>
         <input 

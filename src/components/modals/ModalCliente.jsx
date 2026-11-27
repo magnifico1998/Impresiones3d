@@ -2,12 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { useClientes, usePedidos, useConfig, useUi } from '../../context/contextos';
 import { CONDICIONES_IVA } from '../../utils/facturacion';
 import { useCapaModal } from '../CapaModal';
+import { SelectorTienda } from '../SelectorTienda';
+import { tiendaDe, tiendaParaAlta } from '../../utils/tiendas';
 
 export default function ModalCliente({ isOpen, onClose, editId }) {
   const capaModal = useCapaModal({ onClose, activo: isOpen });
-  const { clientes, addCliente, updateCliente } = useClientes();
+  const { clientesTodos: clientes, addCliente, updateCliente } = useClientes();
   const { updatePedidosBulk } = usePedidos();
-  const { getNewId, cfg } = useConfig();
+  const { getNewId, cfg, tiendaVista } = useConfig();
+  // Tienda del cliente: la de la pestaña activa al crearlo; al editar no se cambia.
+  const [tiendaSel, setTiendaSel] = useState(tiendaParaAlta(tiendaVista));
   const { showToast } = useUi();
   const nombreMetodo = (m) => (typeof m === 'string' ? m : m?.nombre) || '';
   const metodos = (cfg.metodosEnvio || []).map(nombreMetodo).filter(Boolean);
@@ -35,6 +39,7 @@ export default function ModalCliente({ isOpen, onClose, editId }) {
       if (editId !== null) {
         const c = clientes.find(x => x.id === editId);
         if (c) {
+          setTiendaSel(tiendaDe(c));
           setForm({
             nombre: c.nombre || '',
             tel: c.tel || '',
@@ -54,6 +59,7 @@ export default function ModalCliente({ isOpen, onClose, editId }) {
           });
         }
       } else {
+        setTiendaSel(tiendaParaAlta(tiendaVista));
         setForm({
           nombre: '',
           tel: '',
@@ -123,7 +129,8 @@ export default function ModalCliente({ isOpen, onClose, editId }) {
       // Update client name in all their orders if name changed
       if (oldName !== nombreTrimmed) {
         updatePedidosBulk(
-          (p) => p.cliente.trim().toLowerCase() === oldName.trim().toLowerCase(),
+          // Sólo los pedidos de la misma tienda: los clientes son de cada tienda.
+          (p) => tiendaDe(p) === tiendaDe(targetCliente) && p.cliente.trim().toLowerCase() === oldName.trim().toLowerCase(),
           (p) => ({ ...p, cliente: nombreTrimmed })
         );
       }
@@ -133,6 +140,7 @@ export default function ModalCliente({ isOpen, onClose, editId }) {
       const newClient = {
         id: getNewId(),
         ...d,
+        tiendaId: tiendaSel,
         fechaAlta: new Date().toLocaleDateString('es-AR'),
         fechaAltaTs: Date.now()
       };
@@ -151,6 +159,7 @@ export default function ModalCliente({ isOpen, onClose, editId }) {
         <div className="modal-title">
           {editId !== null ? 'Editar cliente' : 'Nuevo cliente'}
         </div>
+        <SelectorTienda value={tiendaSel} onChange={setTiendaSel} disabled={editId !== null} />
         <div className="grid2">
           <div>
             <label className="fl">Nombre completo</label>

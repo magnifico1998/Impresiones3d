@@ -3,6 +3,7 @@ import { db } from '../firebase';
 import { repartoParaImportar, descontarStock } from '../utils/stock';
 import { fechaLocalHoy } from '../utils/fechaCompletado';
 import { proyeccionCatalogoProducto, refCatalogoProducto } from './documentos';
+import { catalogoIdDe, tiendaDe, TIENDA_PRINCIPAL } from '../utils/tiendas';
 
 // Catálogo web público (catalogoTiendas/{cuenta}/...): configuración visible,
 // publicación de productos y solicitudes de la tienda. Funciones comunes que
@@ -11,12 +12,13 @@ import { proyeccionCatalogoProducto, refCatalogoProducto } from './documentos';
 //          addCliente, addPedido, updatePedido, updateProducto }
 export function crearAccionesCatalogo(ctx) {
   const { cuentaId, biblioteca, clientes, cfg, showToast, getNewId, productoDocRef, addCliente, addPedido, updatePedido, updateProducto } = ctx;
-  const catalogoProductoDocRef = (id) => refCatalogoProducto(cuentaId, id);
+  // Cada tienda tiene su propio catálogo público (ver utils/tiendas.js).
+  const catalogoProductoDocRef = (producto) => refCatalogoProducto(catalogoIdDe(cuentaId, tiendaDe(producto)), producto.id);
 
-  const guardarCatalogoConfig = async (parcial, { silencioso = false } = {}) => {
+  const guardarCatalogoConfig = async (parcial, { silencioso = false, tiendaId = TIENDA_PRINCIPAL } = {}) => {
     try {
       const nuevo = { ...parcial, actualizado: new Date().toISOString() };
-      await setDoc(doc(db, "catalogoTiendas", cuentaId), nuevo, { merge: true });
+      await setDoc(doc(db, "catalogoTiendas", catalogoIdDe(cuentaId, tiendaId)), nuevo, { merge: true });
     } catch (e) {
       console.error("Error al guardar la configuración del catálogo:", e);
       if (!silencioso) showToast('⚠ No se pudo guardar la configuración del catálogo.', 'error');
@@ -28,22 +30,23 @@ export function crearAccionesCatalogo(ctx) {
   // precio de venta) a catalogoProductos — nunca costoUnitario, filDetalle,
   // impresora, etc. Cualquier producto que estaba publicado y se
   // desmarcó acá se borra de catalogoProductos.
-  const publicarProductosEnCatalogo = async (ids) => {
+  // tiendaId: sólo se toca el catálogo de esa tienda (los productos de la otra no se despublican).
+  const publicarProductosEnCatalogo = async (ids, tiendaId = TIENDA_PRINCIPAL) => {
     try {
       const idSet = ids instanceof Set ? ids : new Set(ids);
       const batch = writeBatch(db);
 
-      biblioteca.forEach(p => {
+      biblioteca.filter(p => tiendaDe(p) === tiendaId).forEach(p => {
         const debePublicarse = idSet.has(p.id);
         const estabaPublicado = !!p.pub;
 
         if (debePublicarse) {
-          batch.set(catalogoProductoDocRef(p.id), proyeccionCatalogoProducto(p));
+          batch.set(catalogoProductoDocRef(p), proyeccionCatalogoProducto(p));
           if (!estabaPublicado) {
             batch.set(productoDocRef(p.id), { ...p, pub: true });
           }
         } else if (estabaPublicado) {
-          batch.delete(catalogoProductoDocRef(p.id));
+          batch.delete(catalogoProductoDocRef(p));
           batch.set(productoDocRef(p.id), { ...p, pub: false });
         }
       });
@@ -153,12 +156,15 @@ export function crearAccionesCatalogo(ctx) {
       const nombreSolicitud = (solicitud.cliente || '').trim();
       const telSolicitud = (solicitud.telefono || '').replace(/\D/g, '');
 
+      // Los clientes son de cada tienda: sólo se busca entre los de la tienda de la solicitud.
+      const tiendaSolicitud = solicitud._tiendaId || TIENDA_PRINCIPAL;
+      const clientesDeTienda = clientes.filter(c => tiendaDe(c) === tiendaSolicitud);
       let clienteExistente = null;
       if (telSolicitud) {
-        clienteExistente = clientes.find(c => (c.tel || '').replace(/\D/g, '') === telSolicitud) || null;
+        clienteExistente = clientesDeTienda.find(c => (c.tel || '').replace(/\D/g, '') === telSolicitud) || null;
       }
       if (!clienteExistente && nombreSolicitud) {
-        clienteExistente = clientes.find(
+        clienteExistente = clientesDeTienda.find(
           c => (c.nombre || '').trim().toLowerCase() === nombreSolicitud.toLowerCase()
         ) || null;
       }
@@ -179,7 +185,8 @@ export function crearAccionesCatalogo(ctx) {
           calle: '',
           altura: '',
           fechaAlta: new Date().toLocaleDateString('es-AR'),
-          fechaAltaTs: Date.now()
+          fechaAltaTs: Date.now(),
+          tiendaId: tiendaSolicitud
         });
       }
 
@@ -202,7 +209,9 @@ export function crearAccionesCatalogo(ctx) {
           envio: 0,
           insumos: [],
           creado: new Date().toLocaleDateString('es-AR'),
-          creadoTs: Date.now()
+          creadoTs: Date.now(),
+          // El pedido nace en la tienda cuyo catálogo recibió la solicitud.
+          tiendaId: solicitud._tiendaId || TIENDA_PRINCIPAL
         };
         // Si no se guardó (límite del plan, ya avisado, o error de la
         // nube), la solicitud queda sin importar para reintentar después.
@@ -228,8 +237,8 @@ export function crearAccionesCatalogo(ctx) {
         }
       }
 
-      const { _docId, ...datosSolicitud } = solicitud;
-      await setDoc(doc(db, "catalogoTiendas", cuentaId, "solicitudes", _docId), { ...datosSolicitud, estado: 'importado' }, { merge: true });
+      const { _docId, _catalogoId, ...datosSolicitud } = solicitud;
+      await setDoc(doc(db, "catalogoTiendas", _catalogoId || cuentaId, "solicitudes", _docId), { ...datosSolicitud, estado: 'importado' }, { merge: true });
 
       showToast('✓ Solicitud importada como pedido.');
       return pedidoDestinoId;
@@ -240,9 +249,9 @@ export function crearAccionesCatalogo(ctx) {
     }
   };
 
-  const descartarSolicitud = async (docId) => {
+  const descartarSolicitud = async (docId, catalogoId = cuentaId) => {
     try {
-      await deleteDoc(doc(db, "catalogoTiendas", cuentaId, "solicitudes", docId));
+      await deleteDoc(doc(db, "catalogoTiendas", catalogoId, "solicitudes", docId));
     } catch (e) {
       console.error("Error al descartar la solicitud:", e);
       showToast('⚠ No se pudo descartar la solicitud.', 'error');

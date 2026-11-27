@@ -19,18 +19,20 @@ const { db, FieldValue } = require('../admin');
 // acá.
 exports.registrarAperturaCatalogo = onCall({ maxInstances: 3 }, async (request) => {
   const { uidTienda } = request.data || {};
-  // Formato de uid de Firebase Auth: evita que un valor con "/" arme una
-  // ruta distinta a users/{uid}/suscripcion/actual.
-  if (!uidTienda || typeof uidTienda !== 'string' || !/^[A-Za-z0-9]{1,128}$/.test(uidTienda)) {
+  // Formato de uid de Firebase Auth (con el sufijo _t2 de la segunda tienda de la cuenta): evita que un
+  // valor con "/" arme una ruta distinta a users/{uid}/suscripcion/actual.
+  if (!uidTienda || typeof uidTienda !== 'string' || !/^[A-Za-z0-9]{1,128}(_t2)?$/.test(uidTienda)) {
     throw new HttpsError('invalid-argument', 'Falta uidTienda.');
   }
+  // Las aperturas de todas las tiendas de una cuenta suman en el mismo contador: el plan es de la cuenta.
+  const cuentaUid = uidTienda.split('_')[0];
 
-  const subSnap = await db.doc(`users/${uidTienda}/suscripcion/actual`).get();
+  const subSnap = await db.doc(`users/${cuentaUid}/suscripcion/actual`).get();
   if (!subSnap.exists) return { ok: true, aceptaPedidos: true };
 
   const { cicloId, planId } = subSnap.data();
   const periodoId = cicloId || 'trial';
-  const contadorRef = db.doc(`users/${uidTienda}/suscripcion/actual/contadores/${periodoId}`);
+  const contadorRef = db.doc(`users/${cuentaUid}/suscripcion/actual/contadores/${periodoId}`);
 
   await contadorRef.set({
     aperturasCatalogo: FieldValue.increment(1),

@@ -16,6 +16,9 @@ import { useDatosEnVivo } from './useDatosEnVivo';
 import { useConfigCuenta } from './useConfigCuenta';
 import { useSesion } from './useSesion';
 import { iniciarPreferenciasUi } from './preferenciasUi';
+import {
+  VISTA_TODAS, listaTiendas, filtrarPorTienda, catalogoIdDe, tiendaParaAlta, empresaDeTienda
+} from '../utils/tiendas';
 
 // Acciones que el proveedor expone con identidad estable (ver más abajo).
 const nuevoIdAviso = () => Date.now() + Math.random();
@@ -74,12 +77,6 @@ export const AppProvider = ({ children }) => {
   // la pantalla de error para saber si fue la red, un permiso u otra cosa.
   const [loadErrorDetalle, setLoadErrorDetalle] = useState('');
   
-  // Datos que llegan en vivo de Firestore (colecciones de la cuenta, suscripción, plan, equipo, catálogo).
-  const {
-    pedidos, compras, presupuestos, biblioteca, clientes, faq,
-    catalogoConfig, solicitudesWeb, miembros, isAdmin, suscripcion, planContratado, consumoActual
-  } = useDatosEnVivo({ user, cuentaId, esMiembro, datosCargadosOk });
-
   // Toasts
   const [toasts, setToasts] = useState([]);
 
@@ -104,6 +101,52 @@ export const AppProvider = ({ children }) => {
     cfg, setCfg, empresa, setEmpresa, idCounter, setIdCounter,
     cargarConfigDeFirestore, omitirProximoGuardadoConfig, registrarGuardadoConfig
   } = useConfigCuenta({ cuentaId, datosCargadosOk, loading, showToast, setSyncError });
+
+  // ---- Varias tiendas en la misma cuenta (ver utils/tiendas.js) ----
+  // `tiendaVista` es la pestaña activa en Pedidos, Presupuestos, Clientes,
+  // Biblioteca, Catálogo y Resumen: 'todas' o el id de una tienda. Es una
+  // preferencia de esta persona en este navegador, no un dato de la cuenta.
+  const tiendas = useMemo(() => listaTiendas(cfg, empresa), [cfg, empresa]);
+  const hayVariasTiendas = tiendas.length > 1;
+  const [tiendaVistaElegida, setTiendaVistaElegida] = useState(() => {
+    try { return localStorage.getItem('tiendaVista') || VISTA_TODAS; } catch { return VISTA_TODAS; }
+  });
+  // Con una sola tienda (o si la elegida ya no existe) no hay pestañas: se ve todo.
+  const tiendaVista = hayVariasTiendas && (tiendaVistaElegida === VISTA_TODAS || tiendas.some(t => t.id === tiendaVistaElegida))
+    ? tiendaVistaElegida
+    : VISTA_TODAS;
+  const setTiendaVista = (id) => {
+    setTiendaVistaElegida(id);
+    try { localStorage.setItem('tiendaVista', id); } catch { /* sin almacenamiento: queda sólo en esta sesión */ }
+  };
+  // Catálogo web que se está administrando: el de la pestaña activa (o el de la principal en "Todas").
+  const tiendaCatalogo = tiendaParaAlta(tiendaVista);
+  const catalogosPorTienda = useMemo(
+    () => tiendas.map(t => ({ tiendaId: t.id, catalogoId: catalogoIdDe(cuentaId, t.id) })),
+    [tiendas, cuentaId]
+  );
+
+  // Datos que llegan en vivo de Firestore (colecciones de la cuenta, suscripción, plan, equipo, catálogo).
+  const {
+    pedidos, compras, presupuestos, biblioteca, clientes, faq,
+    catalogosConfig, solicitudesPorTienda, miembros, isAdmin, suscripcion, planContratado, consumoActual
+  } = useDatosEnVivo({ user, cuentaId, esMiembro, datosCargadosOk, catalogosPorTienda });
+
+  // Lo que ve cada pantalla es lo de la pestaña activa; las listas "Todos" son
+  // para lo que no distingue tienda (límites del plan, capacidad de las
+  // impresoras, buscar un producto o cliente por id).
+  const pedidosVista = useMemo(() => filtrarPorTienda(pedidos, tiendaVista), [pedidos, tiendaVista]);
+  const presupuestosVista = useMemo(() => filtrarPorTienda(presupuestos, tiendaVista), [presupuestos, tiendaVista]);
+  const bibliotecaVista = useMemo(() => filtrarPorTienda(biblioteca, tiendaVista), [biblioteca, tiendaVista]);
+  const clientesVista = useMemo(() => filtrarPorTienda(clientes, tiendaVista), [clientes, tiendaVista]);
+  const catalogoConfig = catalogosConfig[tiendaCatalogo] ?? null;
+  const solicitudesWeb = useMemo(
+    () => (tiendaVista === VISTA_TODAS
+      ? tiendas.flatMap(t => solicitudesPorTienda[t.id] || [])
+      : (solicitudesPorTienda[tiendaVista] || [])
+    ).slice().sort((a, b) => String(b.creado || '').localeCompare(String(a.creado || ''))),
+    [solicitudesPorTienda, tiendas, tiendaVista]
+  );
 
   // Derivados del país del emprendimiento (moneda/teléfono) -- ver
   // src/utils/paises.js. paisActual siempre devuelve un país válido
@@ -156,7 +199,7 @@ export const AppProvider = ({ children }) => {
     addPedido, updatePedido, updatePedidosBulk
   } = crearAccionesDatos({
     cuentaId, compras, presupuestos, clientes, biblioteca, faq, pedidos,
-    planContratado, consumoActual, mostrarErrorGuardado, showToast
+    planContratado, consumoActual, mostrarErrorGuardado, showToast, tiendaAlta: tiendaParaAlta(tiendaVista)
   });
 
   // Estas se arman recién al usarlas (no al dibujar), con lo que hay cargado en ese momento.
@@ -164,8 +207,10 @@ export const AppProvider = ({ children }) => {
     cuentaId, biblioteca, clientes, cfg, showToast, getNewId, productoDocRef,
     addCliente, addPedido, updatePedido, updateProducto
   });
-  const guardarCatalogoConfig = (...args) => catalogo().guardarCatalogoConfig(...args);
-  const publicarProductosEnCatalogo = (...args) => catalogo().publicarProductosEnCatalogo(...args);
+  // Sin tienda explícita, el catálogo que se toca es el de la pestaña activa.
+  const guardarCatalogoConfig = (parcial, opciones = {}) =>
+    catalogo().guardarCatalogoConfig(parcial, { tiendaId: tiendaCatalogo, ...opciones });
+  const publicarProductosEnCatalogo = (ids, tiendaId = tiendaCatalogo) => catalogo().publicarProductosEnCatalogo(ids, tiendaId);
   const importarSolicitudComoPedido = (...args) => catalogo().importarSolicitudComoPedido(...args);
   const descartarSolicitud = (...args) => catalogo().descartarSolicitud(...args);
 
@@ -205,17 +250,21 @@ export const AppProvider = ({ children }) => {
     // Cuenta en modo lectura/suspendida: firestore.rules ya no le deja
     // escribir el catálogo, no tiene sentido intentarlo.
     if (suscripcion && !['trial', 'activa'].includes(suscripcion.estado)) return;
-    guardarCatalogoConfig({
-      empresaNombre: empresa?.nombre || '',
-      telefono: empresa?.telefono || '',
-      logo: empresa?.logo || '',
-      facebook: empresa?.facebook || '',
-      instagram: empresa?.instagram || '',
-      colores: cfg?.colores || [],
-      combinacionesColores: cfg?.combinacionesColores || []
-    }, { silencioso: true });
+    // Cada tienda publica sus propios datos de contacto y marca; los colores son de la cuenta.
+    tiendas.forEach((t) => {
+      const e = empresaDeTienda(empresa, cfg, t.id);
+      guardarCatalogoConfig({
+        empresaNombre: e.nombre || '',
+        telefono: e.telefono || '',
+        logo: e.logo || '',
+        facebook: e.facebook || '',
+        instagram: e.instagram || '',
+        colores: cfg?.colores || [],
+        combinacionesColores: cfg?.combinacionesColores || []
+      }, { silencioso: true, tiendaId: t.id });
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cuentaId, datosCargadosOk, suscripcion?.estado, empresa?.nombre, empresa?.telefono, empresa?.logo, empresa?.facebook, empresa?.instagram, cfg?.colores, cfg?.combinacionesColores]);
+  }, [cuentaId, datosCargadosOk, suscripcion?.estado, empresa?.nombre, empresa?.telefono, empresa?.logo, empresa?.facebook, empresa?.instagram, cfg?.colores, cfg?.combinacionesColores, cfg?.tiendas]);
 
   // ---- Catálogo web público ----
   // catalogoTiendas/{uid}/... — separadas de users/{uid}/* a propósito: el
@@ -234,16 +283,18 @@ export const AppProvider = ({ children }) => {
   // escribe si el catálogo ya existe (evita crear el doc para cuentas que
   // nunca activaron el catálogo web).
   const catOrdenSyncRef = useRef(null);
-  const catalogoExiste = !!catalogoConfig;
+  const catalogosExistentes = tiendas.filter(t => catalogosConfig[t.id]).map(t => t.id).join(',');
   useEffect(() => {
-    if (loading || !cuentaId || !datosCargadosOk || !catalogoExiste) return;
+    if (loading || !cuentaId || !datosCargadosOk || !catalogosExistentes) return;
     if (catOrdenSyncRef.current) clearTimeout(catOrdenSyncRef.current);
     catOrdenSyncRef.current = setTimeout(() => {
-      setDoc(doc(db, "catalogoTiendas", cuentaId), { categoriaOrden: cfg.categoriaOrden || [] }, { merge: true })
-        .catch((e) => console.warn("No se pudo sincronizar el orden de categorías del catálogo:", e));
+      catalogosExistentes.split(',').forEach((tiendaId) => {
+        setDoc(doc(db, "catalogoTiendas", catalogoIdDe(cuentaId, tiendaId)), { categoriaOrden: cfg.categoriaOrden || [] }, { merge: true })
+          .catch((e) => console.warn("No se pudo sincronizar el orden de categorías del catálogo:", e));
+      });
     }, 1200);
     return () => clearTimeout(catOrdenSyncRef.current);
-  }, [cfg.categoriaOrden, cuentaId, loading, datosCargadosOk, catalogoExiste]);
+  }, [cfg.categoriaOrden, cuentaId, loading, datosCargadosOk, catalogosExistentes]);
 
   // Acciones: funciones que se recrean en cada render y capturan el estado de
   // ese momento. Se exponen a través de envoltorios estables que llaman
@@ -288,38 +339,44 @@ export const AppProvider = ({ children }) => {
   );
 
   const configValue = useMemo(
-    () => ({ empresa, setEmpresa, paisActual, fmt: (n) => formatearMoneda(n, paisActual.id), cfg, setCfg, idCounter, getNewId: A.getNewId }),
-    [A, empresa, setEmpresa, paisActual, cfg, setCfg, idCounter]
+    () => ({
+      empresa, setEmpresa, paisActual, fmt: (n) => formatearMoneda(n, paisActual.id), cfg, setCfg, idCounter, getNewId: A.getNewId,
+      tiendas, hayVariasTiendas, tiendaVista, setTiendaVista, tiendaCatalogo,
+      // Datos de una tienda (nombre, logo, contacto) sobre los fiscales de la cuenta, para PDFs y mensajes.
+      empresaDe: (tiendaId) => empresaDeTienda(empresa, cfg, tiendaId)
+    }),
+    [A, empresa, setEmpresa, paisActual, cfg, setCfg, idCounter, tiendas, hayVariasTiendas, tiendaVista, tiendaCatalogo]
   );
 
   const pedidosValue = useMemo(
-    () => ({ pedidos, addPedido: A.addPedido, updatePedido: A.updatePedido, updatePedidosBulk: A.updatePedidosBulk }),
-    [A, pedidos]
+    () => ({ pedidos: pedidosVista, pedidosTodos: pedidos, addPedido: A.addPedido, updatePedido: A.updatePedido, updatePedidosBulk: A.updatePedidosBulk }),
+    [A, pedidos, pedidosVista]
   );
   const comprasValue = useMemo(
     () => ({ compras, addCompra: A.addCompra, updateCompra: A.updateCompra, removeCompra: A.removeCompra }),
     [A, compras]
   );
   const presupuestosValue = useMemo(() => ({
-    presupuestos, addPresupuesto: A.addPresupuesto, updatePresupuesto: A.updatePresupuesto,
+    presupuestos: presupuestosVista, presupuestosTodos: presupuestos, addPresupuesto: A.addPresupuesto, updatePresupuesto: A.updatePresupuesto,
+    // El número correlativo es de toda la cuenta: dos tiendas no repiten número.
     removePresupuesto: A.removePresupuesto, siguienteNumeroPresupuesto: () => numeroSiguientePresupuesto(presupuestos)
-  }), [A, presupuestos]);
+  }), [A, presupuestos, presupuestosVista]);
   const bibliotecaValue = useMemo(() => ({
-    biblioteca, addProducto: A.addProducto, updateProducto: A.updateProducto,
+    biblioteca: bibliotecaVista, bibliotecaTodos: biblioteca, addProducto: A.addProducto, updateProducto: A.updateProducto,
     removeProducto: A.removeProducto, updateProductosBulk: A.updateProductosBulk
-  }), [A, biblioteca]);
+  }), [A, biblioteca, bibliotecaVista]);
   const clientesValue = useMemo(
-    () => ({ clientes, addCliente: A.addCliente, updateCliente: A.updateCliente, removeCliente: A.removeCliente }),
-    [A, clientes]
+    () => ({ clientes: clientesVista, clientesTodos: clientes, addCliente: A.addCliente, updateCliente: A.updateCliente, removeCliente: A.removeCliente }),
+    [A, clientes, clientesVista]
   );
   const faqValue = useMemo(
     () => ({ faq, addFaq: A.addFaq, updateFaq: A.updateFaq, removeFaq: A.removeFaq }),
     [A, faq]
   );
   const catalogoValue = useMemo(() => ({
-    catalogoConfig, guardarCatalogoConfig: A.guardarCatalogoConfig, publicarProductosEnCatalogo: A.publicarProductosEnCatalogo,
+    catalogoConfig, catalogosConfig, guardarCatalogoConfig: A.guardarCatalogoConfig, publicarProductosEnCatalogo: A.publicarProductosEnCatalogo,
     solicitudesWeb, importarSolicitudComoPedido: A.importarSolicitudComoPedido, descartarSolicitud: A.descartarSolicitud
-  }), [A, catalogoConfig, solicitudesWeb]);
+  }), [A, catalogoConfig, catalogosConfig, solicitudesWeb]);
 
   return (
     <CuentaCtx.Provider value={cuentaValue}>

@@ -14,6 +14,7 @@ import { useCapaModal } from './CapaModal';
 import { formatoNumero } from '../utils/numeros';
 
 import CampoNumero from './CampoNumero';
+import { PestanasTienda } from './SelectorTienda';
 /**
  * Recalcula costos de un producto manteniendo estructura física pero actualizando precios
  * - Filamentos: busca por nombre en cfg.filamentos actual
@@ -327,7 +328,7 @@ function ModalRecalcular({ items, onConfirm, onClose }) {
  */
 export default function BibliotecaPage({ onLoadInCalculator, onOpenEditCat, onOpenArmarPedido, onOpenPresupuesto }) {
   const { biblioteca, removeProducto, updateProductosBulk } = useBiblioteca();
-  const { cfg, empresa, fmt } = useConfig();
+  const { cfg, empresaDe, tiendaCatalogo, fmt } = useConfig();
   const { showToast } = useUi();
   const { suscripcion, isAdmin, cuentaId } = useCuenta();
   // Igual que la Calculadora: armar un presupuesto no escribe nada en
@@ -537,6 +538,7 @@ export default function BibliotecaPage({ onLoadInCalculator, onOpenEditCat, onOp
           <div className="page-sub" style={{ marginBottom: 0, marginTop: '4px' }}>
             Productos guardados para presupuestar sin importar el G-code cada vez.
           </div>
+          <div style={{ marginTop: '12px' }}><PestanasTienda /></div>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button className="btn btn-sm" onClick={() => setImportarProductosModal(true)} title="Cargar varios productos sin impresión de una vez, con su stock y sus fotos, desde un ZIP">
@@ -622,7 +624,7 @@ export default function BibliotecaPage({ onLoadInCalculator, onOpenEditCat, onOp
             <button
               className="btn btn-sm"
               style={{ whiteSpace: 'nowrap', borderColor: '#5A7B9E', color: '#5A7B9E' }}
-              onClick={() => generarListadoProductosPDF(sortedList, empresa, cfg?.palette, cfg?.categoriaOrden)}
+              onClick={() => generarListadoProductosPDF(sortedList, empresaDe(tiendaCatalogo), cfg?.palette, cfg?.categoriaOrden)}
               title="Descargar listado de productos en PDF"
             >
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ width: '13px', height: '13px' }}>

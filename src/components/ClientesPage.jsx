@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useClientes, usePedidos, useConfig } from '../context/contextos';
 import { precioNeto } from '../utils/precioNeto';
 import { useLocalStorageState } from '../hooks/useLocalStorageState';
+import { PestanasTienda } from './SelectorTienda';
 
 const sortOptions = [
   { id: 'nombreAsc', label: 'Nombre A → Z' },
@@ -160,6 +161,7 @@ export default function ClientesPage({ onOpenNewClient, onOpenClientDetail }) {
           <div className="page-sub" style={{ marginBottom: 0, marginTop: '4px' }}>
             Administrá tus clientes y su historial de compras y pedidos.
           </div>
+          <div style={{ marginTop: '12px' }}><PestanasTienda /></div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>

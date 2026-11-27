@@ -1,19 +1,25 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { ESTADOS_PEDIDO } from '../../utils/estadosPedido';
 import { usePedidos, useClientes, useConfig, useUi } from '../../context/contextos';
 import { calcularFechaCompletado, fechaLocalHoy } from '../../utils/fechaCompletado';
 import { useCapaModal } from '../CapaModal';
 import { confirmar } from '../Dialogos';
 import { confirmarPedidoNuevoDeCliente } from '../../utils/unirPedidos';
+import { SelectorTienda } from '../SelectorTienda';
+import { tiendaDe, tiendaParaAlta } from '../../utils/tiendas';
 
 export default function ModalPedido({ isOpen, onClose, editId, onSaved, datosIniciales }) {
   const capaModal = useCapaModal({ onClose, activo: isOpen });
-  const { pedidos, addPedido, updatePedido } = usePedidos();
-  const { clientes, addCliente } = useClientes();
-  const { getNewId, fmt } = useConfig();
+  const { pedidos, pedidosTodos, addPedido, updatePedido } = usePedidos();
+  const { clientesTodos, addCliente } = useClientes();
+  const { getNewId, fmt, tiendaVista } = useConfig();
   const { showToast } = useUi();
   // Mientras se guarda un pedido nuevo: evita el doble clic en "Guardar".
   const [guardando, setGuardando] = useState(false);
+  // Tienda del pedido: la de la pestaña activa al crearlo; al editar no se cambia.
+  const [tiendaSel, setTiendaSel] = useState(tiendaParaAlta(tiendaVista));
+  // Los clientes son de cada tienda: se sugieren y se buscan los de la tienda elegida.
+  const clientes = useMemo(() => clientesTodos.filter(c => tiendaDe(c) === tiendaSel), [clientesTodos, tiendaSel]);
 
   const [form, setForm] = useState({
     cliente: '',
@@ -34,8 +40,9 @@ export default function ModalPedido({ isOpen, onClose, editId, onSaved, datosIni
         // viejos y al guardar los pisaba.
         const p = (datosIniciales && datosIniciales.id === editId)
           ? datosIniciales
-          : pedidos.find(x => x.id === editId);
+          : pedidosTodos.find(x => x.id === editId);
         if (p) {
+          setTiendaSel(tiendaDe(p));
           setForm({
             cliente: p.cliente || '',
             desc: p.desc || '',
@@ -46,6 +53,7 @@ export default function ModalPedido({ isOpen, onClose, editId, onSaved, datosIni
           });
         }
       } else {
+        setTiendaSel(tiendaParaAlta(tiendaVista));
         setForm({
           cliente: '',
           desc: '',
@@ -100,12 +108,13 @@ export default function ModalPedido({ isOpen, onClose, editId, onSaved, datosIni
         precioVenta: 0,
         insumos: [],
         ...d,
+        tiendaId: tiendaSel,
         creado: new Date().toLocaleDateString('es-AR'),
         creadoTs: Date.now(),
         fechaCompletado: calcularFechaCompletado(null, null, form.estado)
       };
       // Si el cliente ya tiene un pedido abierto se avisa (no se junta nada solo: se puede unir después).
-      if (!(await confirmarPedidoNuevoDeCliente({ pedidos, cliente: clienteName, confirmar, fmt }))) return;
+      if (!(await confirmarPedidoNuevoDeCliente({ pedidos: pedidos.filter(p => tiendaDe(p) === tiendaSel), cliente: clienteName, confirmar, fmt }))) return;
       // addPedido devuelve false si no se guardó (límite del plan, que ya
       // avisa con su propio mensaje, o error de la nube). En ese caso el
       // formulario queda abierto con lo cargado y no se da de alta el
@@ -129,7 +138,8 @@ export default function ModalPedido({ isOpen, onClose, editId, onSaved, datosIni
         tel: '',
         email: '',
         fechaAlta: new Date().toLocaleDateString('es-AR'),
-        fechaAltaTs: Date.now()
+        fechaAltaTs: Date.now(),
+        tiendaId: tiendaSel
       };
       addCliente(newClient);
       showToast('Cliente nuevo creado automáticamente. Completa sus datos en la sección Clientes.', 'info');
@@ -153,6 +163,8 @@ export default function ModalPedido({ isOpen, onClose, editId, onSaved, datosIni
         <div className="modal-sub">
           Completá los datos. Después podés agregarle piezas desde la calculadora.
         </div>
+
+        <SelectorTienda value={tiendaSel} onChange={setTiendaSel} disabled={editId !== null} />
 
         <label className="fl">Cliente</label>
         <input

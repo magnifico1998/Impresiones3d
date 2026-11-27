@@ -24,6 +24,12 @@ service cloud.firestore {
     // agreguemos más abajo para users/{uid}/suscripcion/** — por eso acá
     // enumeramos explícitamente sólo las colecciones que hoy existen y que
     // el dueño debe poder tocar libremente.
+    // Una cuenta puede tener varias tiendas (ver src/utils/tiendas.js). La principal es catalogoTiendas/{uid} y la
+    // segunda catalogoTiendas/{uid}_t2: la cuenta dueña es lo que va antes del "_" (los uid de Auth no llevan "_").
+    function cuentaDeTienda(tiendaId) {
+      return tiendaId.split("_")[0];
+    }
+
     function esDueno(uid) {
       return request.auth != null && request.auth.uid == uid;
     }
@@ -662,13 +668,13 @@ service cloud.firestore {
     // ni sus pedidos reales. La parte importante del fix: todas las
     // escrituras exigen que sea el MISMO uid autenticado el que está
     // tocando SU propia carpeta de catálogo — no cualquier usuario logueado.
-    match /catalogoTiendas/{uid} {
+    match /catalogoTiendas/{tiendaId} {
 
       // Config visible del catálogo de esta tienda (nombre, colores, si
       // está activo). Cualquiera la puede leer; sólo su dueño (o un
       // miembro con acceso) la escribe.
       allow read: if true;
-      allow write: if tieneAcceso(uid) && cuentaPuedeEscribir(uid);
+      allow write: if tieneAcceso(cuentaDeTienda(tiendaId)) && cuentaPuedeEscribir(cuentaDeTienda(tiendaId));
 
       // Productos publicados de ESTA tienda (mirror sanitizado de su
       // biblioteca: nombre, cat, subcat, desc, descLarga, imagen, precio —
@@ -676,7 +682,7 @@ service cloud.firestore {
       // o un miembro.
       match /productos/{prodId} {
         allow read: if true;
-        allow write: if tieneAcceso(uid) && cuentaPuedeEscribir(uid);
+        allow write: if tieneAcceso(cuentaDeTienda(tiendaId)) && cuentaPuedeEscribir(cuentaDeTienda(tiendaId));
       }
 
       // Solicitudes que arma un cliente en ESTE catálogo. Cualquiera
@@ -694,9 +700,9 @@ service cloud.firestore {
         // basura arbitraria ni a tiendas inexistentes.
         allow create: if request.resource.data.keys().hasAll(['cliente', 'items', 'estado', 'creado'])
                       && request.resource.data.keys().hasOnly(['cliente', 'telefono', 'email', 'comentarioGeneral', 'items', 'totalEstimado', 'estado', 'creado'])
-                      && exists(/databases/$(database)/documents/catalogoTiendas/$(uid))
-                      && get(/databases/$(database)/documents/catalogoTiendas/$(uid)).data.get('activo', false) == true
-                      && dentroDelLimiteDeAperturas(uid)
+                      && exists(/databases/$(database)/documents/catalogoTiendas/$(tiendaId))
+                      && get(/databases/$(database)/documents/catalogoTiendas/$(tiendaId)).data.get('activo', false) == true
+                      && dentroDelLimiteDeAperturas(cuentaDeTienda(tiendaId))
                       && request.resource.data.estado == 'pendiente'
                       && request.resource.data.creado.size() < 40
                       && (!('telefono' in request.resource.data) || (request.resource.data.telefono is string && request.resource.data.telefono.size() < 40))
@@ -714,7 +720,7 @@ service cloud.firestore {
                       && request.resource.data.items is list
                       && request.resource.data.items.size() > 0
                       && request.resource.data.items.size() < 50;
-        allow read, update, delete: if tieneAcceso(uid);
+        allow read, update, delete: if tieneAcceso(cuentaDeTienda(tiendaId));
       }
     }
 

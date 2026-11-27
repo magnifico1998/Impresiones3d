@@ -6,6 +6,7 @@ import { piezaDesdeBiblioteca } from '../../utils/piezaPedido';
 import { useCapaModal } from '../CapaModal';
 import CampoMoneda from '../CampoMoneda';
 import { confirmarPedidoNuevoDeCliente } from '../../utils/unirPedidos';
+import { tiendaDe } from '../../utils/tiendas';
 import { combinacionElegida } from '../../utils/combinacionesColor';
 import OpcionesCombinaciones from '../OpcionesCombinaciones';
 
@@ -13,10 +14,10 @@ import CampoNumero from '../CampoNumero';
 export default function ModalArmarPedido({ isOpen, onClose, selectedProdIds, fixedOrderId, onClearSelection, onViewOrder, onAgregadoAPedido }) {
   const capaModal = useCapaModal({ onClose, activo: isOpen });
   const { pedidos, addPedido, updatePedido } = usePedidos();
-  const { biblioteca } = useBiblioteca();
+  const { bibliotecaTodos: biblioteca } = useBiblioteca();
   const { cfg, getNewId, fmt } = useConfig();
   const { showToast, setActivePage } = useUi();
-  const { clientes, addCliente } = useClientes();
+  const { clientesTodos, addCliente } = useClientes();
 
   const [armarPedidoItems, setArmarPedidoItems] = useState([]);
   const [destino, setDestino] = useState('nuevo');
@@ -218,6 +219,8 @@ export default function ModalArmarPedido({ isOpen, onClose, selectedProdIds, fix
     let pedidoDestinoId = null;
 
     if (destino === 'nuevo') {
+      // El pedido nuevo es de la tienda de los productos que se arman (si vinieran de las dos, la del primero).
+      const tiendaPedido = tiendaDe(biblioteca.find(p => p.id === armarPedidoItems[0]?.prodId));
       const clienteTrim = cliente.trim();
       const cName = clienteTrim || 'Sin nombre';
       const orderDesc = desc.trim();
@@ -237,6 +240,7 @@ export default function ModalArmarPedido({ isOpen, onClose, selectedProdIds, fix
         precioVenta: finalPriceVal,
         envio: shippingVal,
         insumos: [],
+        tiendaId: tiendaPedido,
         creado: new Date().toLocaleDateString('es-AR'),
         creadoTs: Date.now()
       };
@@ -249,10 +253,11 @@ export default function ModalArmarPedido({ isOpen, onClose, selectedProdIds, fix
       // Mismo criterio que ModalPedido.jsx / ModalAgregarPieza.jsx: si el
       // cliente no existe todavía, se da de alta automáticamente (datos de
       // contacto vacíos, para completar después desde Clientes).
-      const existeCliente = clienteTrim && clientes.some(c => c.nombre.trim().toLowerCase() === clienteTrim.toLowerCase());
+      const existeCliente = clienteTrim && clientesTodos.some(c => tiendaDe(c) === tiendaPedido && c.nombre.trim().toLowerCase() === clienteTrim.toLowerCase());
       if (clienteTrim && !existeCliente) {
         addCliente({
           id: getNewId(),
+          tiendaId: tiendaPedido,
           nombre: clienteTrim,
           calle: '',
           altura: '',

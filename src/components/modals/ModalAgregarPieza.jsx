@@ -7,6 +7,8 @@ import { useCapaModal } from '../CapaModal';
 import { confirmarPedidoNuevoDeCliente } from '../../utils/unirPedidos';
 import { combinacionElegida } from '../../utils/combinacionesColor';
 import OpcionesCombinaciones from '../OpcionesCombinaciones';
+import { SelectorTienda } from '../SelectorTienda';
+import { tiendaDe, tiendaParaAlta } from '../../utils/tiendas';
 
 import CampoNumero from '../CampoNumero';
 // Igual que ModalArmarPedido.jsx (el que arma pedidos desde Biblioteca):
@@ -17,8 +19,10 @@ import CampoNumero from '../CampoNumero';
 export default function ModalAgregarPieza({ isOpen, onClose, presupuestoActual, defaultPedidoId, onConfirm, onAgregadoAPedido }) {
   const capaModal = useCapaModal({ onClose, activo: isOpen });
   const { pedidos, addPedido, updatePedido } = usePedidos();
-  const { clientes, addCliente } = useClientes();
-  const { getNewId, cfg, fmt } = useConfig();
+  const { clientesTodos, addCliente } = useClientes();
+  const { getNewId, cfg, fmt, tiendaVista } = useConfig();
+  // Tienda del pedido nuevo: la de la pestaña activa (o la principal en "Todas").
+  const [tiendaSel, setTiendaSel] = useState(tiendaParaAlta(tiendaVista));
   const { showToast } = useUi();
   const [nombre, setNombre] = useState('');
   const [destino, setDestino] = useState('nuevo');
@@ -37,6 +41,7 @@ export default function ModalAgregarPieza({ isOpen, onClose, presupuestoActual, 
         : 'Pieza';
       setNombre(nombreSug);
       setDestino(defaultPedidoId ? defaultPedidoId.toString() : 'nuevo');
+      setTiendaSel(tiendaParaAlta(tiendaVista));
       setCliente('');
       setDesc('');
       setFechaPedido(fechaLocalHoy());
@@ -44,6 +49,7 @@ export default function ModalAgregarPieza({ isOpen, onClose, presupuestoActual, 
       const cantidad = presupuestoActual.cantidad || 1;
       setVersiones([{ id: Date.now() + Math.random(), cantidad, color: '', colorSecundario: '', comentario: '' }]);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, presupuestoActual, defaultPedidoId]);
 
   if (!isOpen || !presupuestoActual) return null;
@@ -133,7 +139,7 @@ export default function ModalAgregarPieza({ isOpen, onClose, presupuestoActual, 
     if (destino === 'nuevo') {
       const clienteTrim = cliente.trim();
       // Si el cliente ya tiene un pedido abierto se avisa (se puede elegir sumarlo a ese en "Pedido destino", o unirlos después).
-      if (!(await confirmarPedidoNuevoDeCliente({ pedidos, cliente: clienteTrim, confirmar, fmt }))) return;
+      if (!(await confirmarPedidoNuevoDeCliente({ pedidos: pedidos.filter(p => tiendaDe(p) === tiendaSel), cliente: clienteTrim, confirmar, fmt }))) return;
       const newIdVal = getNewId();
       const nuevo = {
         id: newIdVal,
@@ -147,6 +153,7 @@ export default function ModalAgregarPieza({ isOpen, onClose, presupuestoActual, 
         precioVenta: (nuevaPieza.precioVenta || 0) * nuevaPieza.cantidad,
         envio: 0,
         insumos: [],
+        tiendaId: tiendaSel,
         creado: new Date().toLocaleDateString('es-AR'),
         creadoTs: Date.now()
       };
@@ -160,10 +167,11 @@ export default function ModalAgregarPieza({ isOpen, onClose, presupuestoActual, 
       // (con los datos de contacto vacíos, para completar después desde
       // Clientes) -- antes esto sólo pasaba creando el pedido desde
       // "Nuevo pedido", no desde acá.
-      const existeCliente = clientes.some(c => c.nombre.trim().toLowerCase() === clienteTrim.toLowerCase());
+      const existeCliente = clientesTodos.some(c => tiendaDe(c) === tiendaSel && c.nombre.trim().toLowerCase() === clienteTrim.toLowerCase());
       if (!existeCliente) {
         addCliente({
           id: getNewId(),
+          tiendaId: tiendaSel,
           nombre: clienteTrim,
           calle: '',
           altura: '',
@@ -225,6 +233,7 @@ export default function ModalAgregarPieza({ isOpen, onClose, presupuestoActual, 
 
         {destino === 'nuevo' && (
           <div style={{ marginTop: '4px' }}>
+            <SelectorTienda value={tiendaSel} onChange={setTiendaSel} />
             <label className="fl">Cliente</label>
             <input
               type="text"

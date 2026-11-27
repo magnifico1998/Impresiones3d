@@ -10,6 +10,8 @@ import { movimientosVenta, pendienteDePedido } from '../utils/finanzasPedido';
 import { useFiltroPeriodo } from '../hooks/useFiltroPeriodo';
 import { formatoNumero } from '../utils/numeros';
 import SeccionesPersonalizables from './SeccionesPersonalizables';
+import { PestanasTienda } from './SelectorTienda';
+import { VISTA_TODAS } from '../utils/tiendas';
 
 // Cuántos días faltan hasta un Timestamp de Firestore, redondeado para
 // arriba (así "faltan 0 días" nunca se muestra como "ya venció" de
@@ -133,11 +135,18 @@ function CartelSuscripcion({ suscripcion, planContratado, onAbrirContacto, onAbr
   return null;
 }
 
+// Referencia fija: una lista vacía nueva en cada dibujado recalcularía todo el resumen.
+const SIN_COMPRAS = [];
+
 export default function ResumenPage() {
   const { pedidos } = usePedidos();
-  const { compras } = useCompras();
+  const { compras: comprasCuenta } = useCompras();
   const { suscripcion, planContratado, cuentaId, esMiembro } = useCuenta();
-  const { fmt, cfg } = useConfig();
+  const { fmt, cfg, hayVariasTiendas, tiendaVista } = useConfig();
+  // Las compras son de toda la cuenta (el stock y los insumos se comparten entre tiendas): no se pueden
+  // repartir por tienda, así que se descuentan sólo en la vista "Todas".
+  const comprasSeparadas = hayVariasTiendas && tiendaVista !== VISTA_TODAS;
+  const compras = comprasSeparadas ? SIN_COMPRAS : comprasCuenta;
   const [modalContactoOpen, setModalContactoOpen] = useState(false);
   const [modalSuscribirseOpen, setModalSuscribirseOpen] = useState(false);
   const [modalPromoOpen, setModalPromoOpen] = useState(false);
@@ -927,6 +936,12 @@ export default function ResumenPage() {
         <>
 <div className="page-title">Resumen</div>
       <div className="page-sub">Análisis de ventas, rentabilidad y uso de impresoras por período.</div>
+      <PestanasTienda />
+      {comprasSeparadas && (
+        <div className="page-sub" style={{ marginTop: '-6px' }}>
+          Las compras son de toda la cuenta: acá no se descuentan. Mirá la pestaña "Todas" para la rentabilidad completa.
+        </div>
+      )}
         </>
       )} />
 

@@ -22,8 +22,11 @@ exports.onPedidoListo = onDocumentUpdated(
     const cfg = meta.config || {};
     if (!cfg.notificarPedidoListo) return;
 
+    // Los clientes son de cada tienda (tiendaId; sin él, la principal): el aviso busca al cliente en la de este pedido.
+    const tiendaId = despues.tiendaId || 'principal';
     const clientesSnap = await db.collection(`users/${uid}/clientes`).get();
-    const decision = decidirAviso({ antes, despues, cfg, clientes: clientesSnap.docs.map((d) => d.data()) });
+    const clientes = clientesSnap.docs.map((d) => d.data()).filter((c) => (c.tiendaId || 'principal') === tiendaId);
+    const decision = decidirAviso({ antes, despues, cfg, clientes });
     if (!decision.enviar) {
       logger.info(`onPedidoListo: ${uid}/${pedidoId} sin aviso (${decision.motivo}).`);
       return;
@@ -38,8 +41,11 @@ exports.onPedidoListo = onDocumentUpdated(
     }
 
     try {
+      // Nombre y email de la tienda del pedido; lo que ella no cargó cae a los de la tienda principal.
       const empresa = meta.empresa || {};
-      const emprendimiento = String(empresa.nombre || '').trim() || 'Tu emprendimiento';
+      const tienda = (cfg.tiendas || []).find((t) => t.id === tiendaId) || {};
+      const emprendimiento = String(tienda.nombre || empresa.nombre || '').trim() || 'Tu emprendimiento';
+      const emailRespuesta = String(tienda.email || empresa.email || '').trim();
       const overrides = await obtenerOverridesPlantillas();
       const { subject, html } = renderPlantilla('pedidoListo', {
         nombre: decision.cliente.nombre || '',
@@ -50,7 +56,7 @@ exports.onPedidoListo = onDocumentUpdated(
       await enviarEmail({
         to: decision.email, subject, html,
         fromName: `${emprendimiento} vía Manager3D`,
-        replyTo: String(empresa.email || '').trim() || undefined
+        replyTo: emailRespuesta || undefined
       });
       logger.info(`onPedidoListo: aviso enviado (${uid}/${pedidoId}).`);
     } catch (e) {

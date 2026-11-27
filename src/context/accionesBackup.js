@@ -2,6 +2,7 @@ import { doc, setDoc, getDocs, writeBatch, collection } from 'firebase/firestore
 import { db } from '../firebase';
 import { defaultCfg, defaultEmpresa } from './valoresPorDefecto';
 import { proyeccionCatalogoProducto, refCatalogoProducto } from './documentos';
+import { catalogoIdDe, tiendaDe, TIENDA_PRINCIPAL, TIENDA_SEGUNDA } from '../utils/tiendas';
 
 // Copia de seguridad: descargar todo como JSON y restaurarlo desde uno.
 //   ctx: { cuentaId, pedidos, compras, presupuestos, biblioteca, clientes, cfg, empresa, idCounter,
@@ -12,7 +13,8 @@ export function crearAccionesBackup(ctx) {
     cuentaId, pedidos, compras, presupuestos, biblioteca, clientes, cfg, empresa, idCounter,
     setCfg, setEmpresa, setIdCounter, showToast, omitirProximoGuardadoConfig, registrarGuardadoConfig
   } = ctx;
-  const catalogoProductoDocRef = (id) => refCatalogoProducto(cuentaId, id);
+  // La copia pública de cada producto vive en el catálogo de su tienda.
+  const catalogoProductoDocRef = (producto) => refCatalogoProducto(catalogoIdDe(cuentaId, tiendaDe(producto)), producto.id);
 
   const exportarBackupData = () => {
     try {
@@ -119,9 +121,10 @@ export function crearAccionesBackup(ctx) {
         await restaurarSeccion("clientes", data.clientes);
         await restaurarSeccion("biblioteca", data.biblioteca, {
           alEscribir: (batch, item) => item.pub
-            ? batch.set(catalogoProductoDocRef(item.id), proyeccionCatalogoProducto(item))
-            : batch.delete(catalogoProductoDocRef(item.id)),
-          alBorrar: (batch, id) => batch.delete(catalogoProductoDocRef(id))
+            ? batch.set(catalogoProductoDocRef(item), proyeccionCatalogoProducto(item))
+            : batch.delete(catalogoProductoDocRef(item)),
+          // De un producto que ya no está en el backup no se sabe la tienda: se borra la copia de las dos.
+          alBorrar: (batch, id) => [TIENDA_PRINCIPAL, TIENDA_SEGUNDA].forEach(t => batch.delete(catalogoProductoDocRef({ id, tiendaId: t })))
         });
         await restaurarSeccion("pedidos", data.pedidos, { permiteBorrar: false });
         await restaurarSeccion("compras", data.compras);

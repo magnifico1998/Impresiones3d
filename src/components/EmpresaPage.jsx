@@ -14,6 +14,7 @@ import { sincronizarPagoMP } from '../utils/pagosMP';
 import { cupoGcode, formatoBytes } from '../utils/archivosGcode';
 import { TAMANOS_LOGO_PDF, tamanoLogoPdfDe } from '../utils/logoPdf';
 import SeccionesPersonalizables from './SeccionesPersonalizables';
+import TarjetaTiendas from './TarjetaTiendas';
 
 // Texto del estado del débito automático de Mercado Pago
 // (suscripcion.cobro.estado, lo mantiene el webhook).
@@ -56,10 +57,11 @@ function BarraConsumo({ etiqueta, usado, limite, formatear = (n) => n.toLocaleSt
 }
 
 export default function EmpresaPage() {
-  const { empresa, setEmpresa } = useConfig();
+  const { empresa, setEmpresa, tiendas } = useConfig();
   const { showToast } = useUi();
   const { cuentaId, esMiembro, miembros, agregarMiembro, quitarMiembro, salirDeCuentaCompartida, suscripcion, planContratado, consumoActual } = useCuenta();
-  const { biblioteca } = useBiblioteca();
+  // El límite del plan cuenta los productos de todas las tiendas.
+  const { bibliotecaTodos: biblioteca } = useBiblioteca();
   const { guardarCatalogoConfig } = useCatalogo();
   const fileInputRef = useRef(null);
 
@@ -150,7 +152,8 @@ export default function EmpresaPage() {
   const handlePaisChange = (e) => {
     const pais = e.target.value;
     setEmpresa(prev => ({ ...prev, pais }));
-    guardarCatalogoConfig({ pais });
+    // El país es de la cuenta: se publica en el catálogo de cada tienda.
+    tiendas.forEach((t) => guardarCatalogoConfig({ pais }, { tiendaId: t.id }));
   };
 
   const [subiendoLogo, setSubiendoLogo] = useState(false);
@@ -449,6 +452,12 @@ export default function EmpresaPage() {
             </div>
                 </>
               )
+            },
+            {
+              id: 'tiendas',
+              titulo: 'Tiendas',
+              grupo: 'cols',
+              nodo: <TarjetaTiendas />
             },
             {
               id: 'plan',

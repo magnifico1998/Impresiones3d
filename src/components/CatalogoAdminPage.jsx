@@ -14,6 +14,8 @@ import {
 import { confirmar } from './Dialogos';
 import { clienteDeSolicitud, confirmarPedidoNuevoDeCliente } from '../utils/unirPedidos';
 import SeccionesPersonalizables from './SeccionesPersonalizables';
+import { PestanasTienda } from './SelectorTienda';
+import { TIENDA_PRINCIPAL, catalogoIdDe, tiendaDe } from '../utils/tiendas';
 
 // Los mismos 7 roles editables que "Paleta personalizada" en Configuración
 // (ver ConfiguracionPage.jsx), pero acá para el catálogo web público -- se
@@ -44,12 +46,17 @@ function seccionGuardada() {
 }
 
 export default function CatalogoAdminPage() {
-  const { biblioteca } = useBiblioteca();
-  const { cfg, setCfg, fmt } = useConfig();
+  const { bibliotecaTodos } = useBiblioteca();
+  const { cfg, setCfg, fmt, tiendaCatalogo } = useConfig();
   const { cuentaId, planContratado, consumoActual } = useCuenta();
-  const { catalogoConfig, guardarCatalogoConfig, publicarProductosEnCatalogo, solicitudesWeb, importarSolicitudComoPedido, descartarSolicitud } = useCatalogo();
-  const { pedidos } = usePedidos();
-  const { clientes } = useClientes();
+  const { catalogoConfig, guardarCatalogoConfig, publicarProductosEnCatalogo, solicitudesWeb: solicitudesVista, importarSolicitudComoPedido, descartarSolicitud } = useCatalogo();
+  const { pedidosTodos } = usePedidos();
+  const { clientesTodos } = useClientes();
+  // Cada tienda tiene su propio catálogo: acá sólo se ve lo de la tienda elegida arriba.
+  const biblioteca = useMemo(() => bibliotecaTodos.filter(p => tiendaDe(p) === tiendaCatalogo), [bibliotecaTodos, tiendaCatalogo]);
+  const pedidos = useMemo(() => pedidosTodos.filter(p => tiendaDe(p) === tiendaCatalogo), [pedidosTodos, tiendaCatalogo]);
+  const clientes = useMemo(() => clientesTodos.filter(c => tiendaDe(c) === tiendaCatalogo), [clientesTodos, tiendaCatalogo]);
+  const solicitudesWeb = useMemo(() => solicitudesVista.filter(s => s._tiendaId === tiendaCatalogo), [solicitudesVista, tiendaCatalogo]);
   const { showToast } = useUi();
   const [seccion, setSeccion] = useState(seccionGuardada);
 
@@ -225,7 +232,7 @@ export default function CatalogoAdminPage() {
   // el dueño), así cada negocio tiene el suyo propio y no se mezclan entre
   // distintas cuentas.
   const catalogoUrlPorUid = typeof window !== 'undefined' && cuentaId
-    ? `${window.location.origin}${CATALOGO_PATH}/${cuentaId}`
+    ? `${window.location.origin}${CATALOGO_PATH}/${catalogoIdDe(cuentaId, tiendaCatalogo)}`
     : CATALOGO_PATH;
   // Con un nombre elegido, ese es el link para compartir (el de uid sigue funcionando).
   const nombreActual = catalogoConfig?.nombreUrl || '';
@@ -285,6 +292,7 @@ export default function CatalogoAdminPage() {
           <div className="page-sub" style={{ marginBottom: 0, marginTop: '4px' }}>
             Tu tienda pública: solicitudes de clientes, link para compartir, personalización visual y productos publicados.
           </div>
+          <div style={{ marginTop: '12px' }}><PestanasTienda sinTodas /></div>
         </div>
 
         {/* Pestañas en cápsula, como las de Configuración. En "Productos y pedidos" se ve cuántas solicitudes esperan. */}
@@ -331,7 +339,9 @@ export default function CatalogoAdminPage() {
 
         <div className="sep"></div>
 
-        {/* Dirección con el nombre del emprendimiento (manager3d.com.ar/mi-tienda). */}
+        {/* Dirección con el nombre del emprendimiento (manager3d.com.ar/mi-tienda). Sólo la tienda principal
+            puede reservar un nombre: las demás se comparten con su link de siempre. */}
+        {tiendaCatalogo === TIENDA_PRINCIPAL && (<>
         <div style={{ margin: '12px 0' }}>
           <div style={{ fontSize: '13px', fontWeight: 600 }}>Dirección de tu catálogo</div>
           <div style={{ fontSize: '12px', color: 'var(--text3)', margin: '2px 0 6px' }}>
@@ -361,6 +371,7 @@ export default function CatalogoAdminPage() {
         </div>
 
         <div className="sep"></div>
+        </>)}
 
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginTop: '12px' }}>
           <input readOnly value={catalogoUrl} style={{ flex: 1, minWidth: '220px', fontFamily: 'var(--mono)', fontSize: '12px' }} />
@@ -450,7 +461,7 @@ export default function CatalogoAdminPage() {
                     ))}
                   </select>
                 )}
-                <button className="btn btn-danger btn-sm" onClick={() => descartarSolicitud(s._docId)}>Descartar</button>
+                <button className="btn btn-danger btn-sm" onClick={() => descartarSolicitud(s._docId, s._catalogoId)}>Descartar</button>
               </div>
             </div>
           ))

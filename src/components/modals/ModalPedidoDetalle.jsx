@@ -22,17 +22,18 @@ import TarjetaColapsable from '../TarjetaColapsable';
 
 import CampoNumero from '../CampoNumero';
 import SeccionesPersonalizables from '../SeccionesPersonalizables';
+import { tiendaDe } from '../../utils/tiendas';
 // deshacerAgregado: { pedidoId, antes } cuando se llega a este pedido recién después de
 // agregarle productos (desde la Biblioteca o la Calculadora): "antes" es el pedido tal
 // como estaba. Cerrar sin guardar (Cerrar, ✕, Esc) quita lo agregado; "Guardar cambios"
 // lo deja. onDeshacerResuelto avisa a quien lo guarda que ya no hace falta.
 export default function ModalPedidoDetalle({ isOpen, onClose, pedidoId, onEditOrder, onAddProduct, deshacerAgregado, onDeshacerResuelto }) {
   const capaModal = useCapaModal({ onClose: () => cerrarSinGuardar(), activo: isOpen });
-  const { pedidos, updatePedido } = usePedidos();
-  const { cfg, empresa, fmt } = useConfig();
-  const { clientes } = useClientes();
+  const { pedidosTodos: pedidos, updatePedido } = usePedidos();
+  const { cfg, empresaDe, fmt } = useConfig();
+  const { clientesTodos: clientes } = useClientes();
   const { showToast } = useUi();
-  const { biblioteca } = useBiblioteca();
+  const { bibliotecaTodos: biblioteca } = useBiblioteca();
   const { cuentaId, suscripcion, isAdmin } = useCuenta();
 
   const [draft, setDraft] = useState(null);
@@ -98,6 +99,8 @@ export default function ModalPedidoDetalle({ isOpen, onClose, pedidoId, onEditOr
   }, [isOpen, pedidoId]);
 
   if (!isOpen || !draft) return null;
+  // El PDF del pedido lleva el nombre, el logo y el contacto de SU tienda.
+  const empresa = empresaDe(tiendaDe(draft));
 
 
 

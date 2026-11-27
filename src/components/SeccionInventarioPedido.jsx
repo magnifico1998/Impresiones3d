@@ -14,7 +14,7 @@ import TarjetaColapsable from './TarjetaColapsable';
 
 export default function SeccionInventarioPedido({ pedido }) {
   const { cfg } = useConfig();
-  const { biblioteca } = useBiblioteca();
+  const { bibliotecaTodos: biblioteca } = useBiblioteca();
   const { movimientos, borrarMovimiento } = useMovimientosInventario();
   const [abierto, setAbierto] = useState(false);
   const estadoAnterior = useRef(pedido.estado);

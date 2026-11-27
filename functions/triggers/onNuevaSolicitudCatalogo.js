@@ -46,6 +46,8 @@ exports.onNuevaSolicitudCatalogo = onDocumentCreated(
   { document: 'catalogoTiendas/{uidTienda}/solicitudes/{solicitudId}', secrets: [gmailAppPassword] },
   async (event) => {
     const { uidTienda } = event.params;
+    // La segunda tienda de una cuenta es `{uid}_t2`: los destinatarios son los de la cuenta.
+    const cuentaUid = uidTienda.split('_')[0];
     const solicitud = event.data.data();
 
     try {
@@ -62,12 +64,12 @@ exports.onNuevaSolicitudCatalogo = onDocumentCreated(
       // Mi emprendimiento, que ni siquiera se sincroniza a catalogoTiendas
       // -- mismo patrón que borrarCuenta.js / obtenerContactoRevendedor).
       const [duenio, miembrosSnap] = await Promise.all([
-        getAuth().getUser(uidTienda).catch((e) => {
-          logger.warn(`No se pudo obtener el email del dueño (${uidTienda}) desde Auth:`, e);
+        getAuth().getUser(cuentaUid).catch((e) => {
+          logger.warn(`No se pudo obtener el email del dueño (${cuentaUid}) desde Auth:`, e);
           return null;
         }),
         db.collection('invitacionesMiembro')
-          .where('ownerUid', '==', uidTienda)
+          .where('ownerUid', '==', cuentaUid)
           .where('estado', '==', 'activo')
           .get()
       ]);

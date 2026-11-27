@@ -2,6 +2,8 @@ import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBiblioteca, useConfig, useCuenta, useUi } from '../../context/contextos';
 import { useCapaModal } from '../CapaModal';
+import { SelectorTienda } from '../SelectorTienda';
+import { tiendaParaAlta } from '../../utils/tiendas';
 import { comprimirImagen, subirImagenAFirebase, borrarImagenDeFirebase } from '../../utils/imageCompress';
 import {
   MAX_IMAGENES_POR_PRODUCTO, MAX_PRODUCTOS_POR_CARGA, MAX_ZIP_BYTES,
@@ -16,8 +18,10 @@ import {
 const nombreDe = (x) => (typeof x === 'string' ? x : x?.nombre || '');
 
 export default function ModalImportarProductos({ onClose }) {
-  const { biblioteca, addProducto } = useBiblioteca();
-  const { cfg, getNewId, fmt } = useConfig();
+  const { biblioteca, bibliotecaTodos, addProducto } = useBiblioteca();
+  const { cfg, getNewId, fmt, tiendaVista } = useConfig();
+  // Tienda de los productos que se cargan: la de la pestaña activa (o la principal en "Todas").
+  const [tiendaSel, setTiendaSel] = useState(tiendaParaAlta(tiendaVista));
   const { cuentaId, planContratado } = useCuenta();
   const { showToast } = useUi();
   const [archivo, setArchivo] = useState('');
@@ -38,7 +42,7 @@ export default function ModalImportarProductos({ onClose }) {
   const validos = productos.filter((p) => !p.errores.length);
   const aImportar = validos.filter((p) => !excluidos.has(p.clave));
   const limitePlan = planContratado?.limites?.productosBiblioteca;
-  const lugar = lugarEnPlan(limitePlan, biblioteca.length);
+  const lugar = lugarEnPlan(limitePlan, bibliotecaTodos.length);
   const excedePlan = lugar != null && aImportar.length > lugar;
   const fotosTotal = aImportar.reduce((s, p) => s + p.imagenes.length, 0);
 
@@ -90,7 +94,7 @@ export default function ModalImportarProductos({ onClose }) {
     try {
       const falla = resultados.find((r) => r.status === 'rejected');
       if (falla) throw new Error(`Foto: ${falla.reason?.message || 'no se pudo subir'}`);
-      const ok = await addProducto(armarProducto(p, { id: getNewId(), fecha: new Date().toLocaleDateString('es-AR'), urls }));
+      const ok = await addProducto({ ...armarProducto(p, { id: getNewId(), fecha: new Date().toLocaleDateString('es-AR'), urls }), tiendaId: tiendaSel });
       if (ok === false) throw new Error('No se pudo guardar en la nube.');
     } catch (err) {
       for (const url of subidas) await borrarImagenDeFirebase(url);
@@ -130,6 +134,8 @@ export default function ModalImportarProductos({ onClose }) {
           Cargá varios productos sin impresión de una vez, con su stock por color y sus fotos. Antes de importar vas a ver una
           vista previa y podés cancelar sin que se suba nada.
         </div>
+
+        {!resultado && !importando && <SelectorTienda value={tiendaSel} onChange={setTiendaSel} etiqueta="Cargar en la tienda" />}
 
         {!resultado && (
           <>

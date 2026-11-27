@@ -6,15 +6,15 @@ import { doc, onSnapshot, collection, query, orderBy, where } from 'firebase/fir
 // contenido compartido (FAQ), el estado de la suscripción y el plan, el equipo
 // con acceso y lo del catálogo web. Sólo leen: las escrituras están en
 // accionesDatos.js y en AppContext.jsx.
-export function useDatosEnVivo({ user, cuentaId, esMiembro, datosCargadosOk }) {
+export function useDatosEnVivo({ user, cuentaId, esMiembro, datosCargadosOk, catalogosPorTienda }) {
   const [pedidos, setPedidos] = useState([]);
   const [compras, setCompras] = useState([]);
   const [presupuestos, setPresupuestos] = useState([]);
   const [biblioteca, setBiblioteca] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [faq, setFaq] = useState([]);
-  const [catalogoConfig, setCatalogoConfig] = useState(null);
-  const [solicitudesWeb, setSolicitudesWeb] = useState([]);
+  const [catalogosConfig, setCatalogosConfig] = useState({});
+  const [solicitudesPorTienda, setSolicitudesPorTienda] = useState({});
   const [miembros, setMiembros] = useState([]);
   const [isAdmin, setIsAdmin] = useState(false);
   const [suscripcion, setSuscripcion] = useState(null);
@@ -266,48 +266,41 @@ export function useDatosEnVivo({ user, cuentaId, esMiembro, datosCargadosOk }) {
     return () => unsubscribe();
   }, [cuentaId, datosCargadosOk]);
 
-  // Listener de la config pública del catálogo web de ESTA tienda (colores,
-  // nombre, si está activo). Sólo se suscribe con sesión iniciada porque es
-  // la pantalla de administración la que la necesita en vivo; el catálogo
-  // público (/catalogo/{uid}, sin login) la lee por su cuenta con
-  // getDoc/onSnapshot propio, sin pasar por este Context.
+  // Config pública del catálogo web de CADA tienda de la cuenta (colores,
+  // nombre, si está activo) y las solicitudes que llegan a cada una. Sólo se
+  // suscribe con sesión iniciada porque es la pantalla de administración la que
+  // lo necesita en vivo; el catálogo público (/catalogo/{uid}, sin login) lo
+  // lee por su cuenta, sin pasar por este Context. Las solicitudes viven bajo
+  // catalogoTiendas/{id} (no bajo users/{uid}) porque las escribe gente sin
+  // login; acá sólo leemos (requiere ser el dueño o un miembro, ver reglas).
+  // `catalogosPorTienda` es [{ tiendaId, catalogoId }], uno por tienda.
+  const claveCatalogos = JSON.stringify(catalogosPorTienda);
   useEffect(() => {
     if (!cuentaId || !datosCargadosOk) return;
 
-    const ref = doc(db, "catalogoTiendas", cuentaId);
-    const unsubscribe = onSnapshot(
-      ref,
-      (snap) => {
-        setCatalogoConfig(snap.exists() ? snap.data() : null);
-      },
-      (error) => {
-        console.error("Error en la suscripción de catalogoConfig:", error);
-      }
-    );
+    const lista = JSON.parse(claveCatalogos);
+    const bajas = [];
+    // Si cambia la lista de tiendas, lo que ya no está se limpia solo al rearmar.
+    setCatalogosConfig({});
+    setSolicitudesPorTienda({});
+    lista.forEach(({ tiendaId, catalogoId }) => {
+      bajas.push(onSnapshot(
+        doc(db, "catalogoTiendas", catalogoId),
+        (snap) => setCatalogosConfig(prev => ({ ...prev, [tiendaId]: snap.exists() ? snap.data() : null })),
+        (error) => console.error("Error en la suscripción de catalogoConfig:", error)
+      ));
+      bajas.push(onSnapshot(
+        query(collection(db, "catalogoTiendas", catalogoId, "solicitudes"), orderBy("creado", "desc")),
+        (snapshot) => setSolicitudesPorTienda(prev => ({
+          ...prev,
+          [tiendaId]: snapshot.docs.map(d => ({ ...d.data(), _docId: d.id, _tiendaId: tiendaId, _catalogoId: catalogoId }))
+        })),
+        (error) => console.error("Error en la suscripción de catalogoSolicitudes:", error)
+      ));
+    });
 
-    return () => unsubscribe();
-  }, [cuentaId, datosCargadosOk]);
+    return () => bajas.forEach(baja => baja());
+  }, [cuentaId, datosCargadosOk, claveCatalogos]);
 
-  // Listener de las solicitudes que llegan desde el catálogo web de ESTA
-  // tienda. Subcolección bajo catalogoTiendas/{uid} (no bajo users/{uid})
-  // porque la escribe gente sin login; acá sólo leemos (requiere estar
-  // autenticado como el dueño de esa tienda, ver reglas de Firestore).
-  useEffect(() => {
-    if (!cuentaId || !datosCargadosOk) return;
-
-    const colRef = query(collection(db, "catalogoTiendas", cuentaId, "solicitudes"), orderBy("creado", "desc"));
-    const unsubscribe = onSnapshot(
-      colRef,
-      (snapshot) => {
-        setSolicitudesWeb(snapshot.docs.map(d => ({ ...d.data(), _docId: d.id })));
-      },
-      (error) => {
-        console.error("Error en la suscripción de catalogoSolicitudes:", error);
-      }
-    );
-
-    return () => unsubscribe();
-  }, [cuentaId, datosCargadosOk]);
-
-  return { pedidos, compras, presupuestos, biblioteca, clientes, faq, catalogoConfig, solicitudesWeb, miembros, isAdmin, suscripcion, planContratado, consumoActual };
+  return { pedidos, compras, presupuestos, biblioteca, clientes, faq, catalogosConfig, solicitudesPorTienda, miembros, isAdmin, suscripcion, planContratado, consumoActual };
 }

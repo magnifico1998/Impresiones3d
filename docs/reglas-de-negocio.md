@@ -7,7 +7,7 @@ indica dónde vive en el código, para poder verificarla.
 > Este documento se mantiene al día con el código. Si cambiás una regla,
 > actualizá la sección correspondiente en el mismo commit (ver `CLAUDE.md`).
 
-Última revisión: 2026-11-19 (preguntas frecuentes públicas, para la página de inicio).
+Última revisión: 2026-11-27 (varias tiendas en una misma cuenta).
 
 ---
 
@@ -786,6 +786,45 @@ Código: `src/utils/registroSoporte.js`, `src/utils/formatoTicket.js`,
     misma persona en un mismo envío.
   - Las respuestas van al mail del admin.
 
+## Varias tiendas en una misma cuenta
+
+Código: `src/utils/tiendas.js` (reglas puras), `src/context/AppContext.jsx` (pestaña activa y listas filtradas),
+`src/components/SelectorTienda.jsx` (pestañas y selector), `src/components/TarjetaTiendas.jsx` (configuración),
+`firestore.rules` (`cuentaDeTienda`).
+
+- Una cuenta maneja **hasta 2 tiendas** (`MAX_TIENDAS`), para todos los planes. La **principal** es la de siempre; la
+  segunda se agrega en Mi emprendimiento → tarjeta "Tiendas" y vive en `cfg.tiendas` (id `t2`, con nombre, logo,
+  teléfono, email, Facebook e Instagram propios). Sin segunda tienda la app se ve igual que antes (no hay pestañas).
+- **Separado por tienda:** pedidos, presupuestos, productos de la biblioteca, clientes y catálogo web (con su propio
+  link). Cada documento lleva `tiendaId`; el que no lo tiene es de la principal, así que no hizo falta migrar nada.
+  Lo que se crea nace en la tienda de la pestaña activa (en "Todas", en la principal) y los formularios de pedido,
+  presupuesto, cliente y producto traen un selector de tienda. Un pedido nace en la tienda de su presupuesto o de la
+  solicitud del catálogo que lo originó; el cliente nuevo que se da de alta solo, en la tienda del pedido. Al editar,
+  la tienda no se cambia.
+- **Compartido por la cuenta:** impresoras y capacidad (la fila de producción y la ETA cuentan los pedidos de las dos
+  tiendas), compras e inventario, facturación (mismo CUIT, dirección fiscal y datos bancarios), país y moneda,
+  colores y combinaciones, paleta y demás configuración, usuarios con acceso y el plan.
+- **Los límites del plan son de la cuenta:** pedidos por ciclo, monto facturado, productos de biblioteca, aperturas del
+  catálogo, usuarios y G-code se suman entre las dos tiendas (los contadores no cambian: `registrarAperturaCatalogo`
+  cuenta las aperturas de `{uid}_t2` en el contador de la cuenta).
+- **Pestañas** `[Todas | Tienda A | Tienda B]` en Pedidos, Presupuestos, Clientes, Biblioteca y Resumen (en Catálogo web
+  no hay "Todas": se administra el catálogo de una tienda a la vez). La elección es una sola para toda la app y se
+  recuerda en el navegador.
+- **Resumen por tienda:** las ventas y los pedidos salen de la tienda elegida. Las **compras no se reparten** (son de
+  la cuenta), por eso sólo se descuentan en "Todas": en la pestaña de una tienda "Gastos compras" queda en cero y se
+  avisa en pantalla. El totalizador de monotributo es de la cuenta (un solo CUIT).
+- **Catálogo web:** la tienda principal sigue en `catalogoTiendas/{uid}`; la segunda en `catalogoTiendas/{uid}_t2`
+  (link `/catalogo/{uid}_t2`; el nombre corto `/{nombre}` sólo se puede reservar para la principal). Cada catálogo
+  publica los datos de contacto y el logo de su tienda y los colores de la cuenta. Publicar productos en un catálogo
+  no toca los de la otra tienda. Las solicitudes llegan al catálogo de cada tienda y el aviso por mail va a la cuenta.
+- **PDF y mensajes:** los PDF de presupuestos y pedidos y el listado de productos llevan el nombre, el logo y el
+  contacto de la tienda del documento; lo que la tienda no cargó (ej. el email) toma el de la principal. El CUIT, la
+  dirección y los datos bancarios son siempre los de la cuenta. El mail "pedido listo" sale con el nombre y el email
+  de la tienda del pedido.
+- **Quitar una tienda** sólo se puede si no tiene pedidos, presupuestos, clientes ni productos; al quitarla se borra
+  su catálogo público.
+- **Pendiente:** el listado de comprobantes de ARCA (Mi emprendimiento → Facturación) todavía no se separa por tienda.
+
 ## Aviso por mail: pedido listo
 
 Código: `functions/triggers/onPedidoListo.js` (trigger sobre `users/{uid}/pedidos/{id}`) y la decisión pura en
@@ -801,7 +840,8 @@ Código: `functions/triggers/onPedidoListo.js` (trigger sobre `users/{uid}/pedid
 - **Una sola vez por pedido**: se reserva `users/{uid}/avisosPedido/{pedidoId}` con `create()`. Si pasa a listo
   varias veces (por error o por volver atrás) sólo avisa la primera. Si el envío falla se libera la reserva.
 - El mail sale de la casilla de Manager3D con el nombre del emprendimiento ("X vía Manager3D") y las
-  respuestas van al email de la empresa (`empresa.email`).
+  respuestas van al email de la empresa (`empresa.email`). Con varias tiendas se usan el nombre y el email de la
+  tienda del pedido, y el cliente se busca entre los de esa tienda.
 - El mail nombra los productos (`{{productos}}`, armado con `textoProductos`: "Maceta (x2) y Llavero", hasta 3
   piezas y "y N productos más"). `{{numero}}` es el id interno del pedido y no se usa en la plantilla por defecto.
 

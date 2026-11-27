@@ -13,6 +13,8 @@ import { borrarImagenDeFirebase, subirImagenAFirebase } from '../../utils/imageC
 import CampoNumero from '../CampoNumero';
 import TarjetaColapsable from '../TarjetaColapsable';
 import SeccionesPersonalizables from '../SeccionesPersonalizables';
+import { SelectorTienda } from '../SelectorTienda';
+import { tiendaDe, tiendaParaAlta } from '../../utils/tiendas';
 // Presupuesto para un potencial cliente. Se puede generar sólo el PDF (como
 // siempre, sin guardar nada) o guardarlo en la sección Presupuestos, desde
 // donde se sigue su estado y, si lo aprueban, se convierte en pedido (ver
@@ -55,12 +57,14 @@ const nuevoIdLinea = () => Date.now() + Math.random();
 
 export default function ModalPresupuesto({ isOpen, onClose, selectedProdIds, presupuestoActual, presupuestoEditar }) {
   const capaModal = useCapaModal({ onClose, activo: isOpen });
-  const { biblioteca } = useBiblioteca();
-  const { clientes } = useClientes();
-  const { empresa, fmt, getNewId } = useConfig();
+  const { bibliotecaTodos } = useBiblioteca();
+  const { clientesTodos } = useClientes();
+  const { empresaDe, fmt, getNewId, tiendaVista } = useConfig();
   const { showToast } = useUi();
   const { cuentaId } = useCuenta();
-  const { presupuestos, addPresupuesto, updatePresupuesto, siguienteNumeroPresupuesto } = usePresupuestos();
+  const { presupuestosTodos, addPresupuesto, updatePresupuesto, siguienteNumeroPresupuesto } = usePresupuestos();
+  // Tienda del presupuesto nuevo: la de la pestaña activa (o la de los productos con que se abrió).
+  const [tiendaSel, setTiendaSel] = useState(tiendaParaAlta(tiendaVista));
 
   // 'nuevo' o el id (como string) de un presupuesto abierto existente.
   const [destinoId, setDestinoId] = useState('nuevo');
@@ -98,8 +102,10 @@ export default function ModalPresupuesto({ isOpen, onClose, selectedProdIds, pre
     setBusquedaBib('');
     setDestinoId('nuevo');
     setItemsOrigen([]);
+    setTiendaSel(tiendaParaAlta(tiendaVista));
 
     if (presupuestoEditar) {
+      setTiendaSel(tiendaDe(presupuestoEditar));
       setItems((presupuestoEditar.items || []).map(it => ({ ...it, id: it.id ?? nuevoIdLinea() })));
       setNombreCliente(presupuestoEditar.cliente || '');
       setTelefono(presupuestoEditar.telefono || '');
@@ -113,8 +119,9 @@ export default function ModalPresupuesto({ isOpen, onClose, selectedProdIds, pre
     let itemsIniciales = [];
     if (selectedProdIds && selectedProdIds.size > 0) {
       itemsIniciales = Array.from(selectedProdIds).map(id => {
-        const prod = biblioteca.find(p => p.id === id);
+        const prod = bibliotecaTodos.find(p => p.id === id);
         if (!prod) return null;
+        setTiendaSel(tiendaDe(prod));
         return {
           id: nuevoIdLinea(),
           nombre: prod.nombre,
@@ -148,6 +155,8 @@ export default function ModalPresupuesto({ isOpen, onClose, selectedProdIds, pre
 
   if (!isOpen) return null;
 
+  // Un presupuesto nuevo puede sumarse a uno abierto, pero sólo de la misma tienda.
+  const presupuestos = presupuestosTodos.filter(p => tiendaDe(p) === tiendaSel);
   const presupuestosAbiertos = presupuestos
     .filter(p => ESTADOS_ABIERTOS.includes(p.estado))
     .sort((a, b) => (b.numero || 0) - (a.numero || 0));
@@ -157,6 +166,10 @@ export default function ModalPresupuesto({ isOpen, onClose, selectedProdIds, pre
   const objetivo = presupuestoEditar || destinoExistente;
   const editando = !!objetivo;
   const mostrarDestino = !presupuestoEditar && itemsOrigen.length > 0;
+  // Tienda a la que pertenece lo que se está armando: la del presupuesto si ya existe, o la elegida.
+  const tiendaDoc = objetivo ? tiendaDe(objetivo) : tiendaSel;
+  const biblioteca = bibliotecaTodos.filter(p => tiendaDe(p) === tiendaDoc);
+  const clientes = clientesTodos.filter(c => tiendaDe(c) === tiendaDoc);
 
   const handleCambiarDestino = (valor) => {
     setDestinoId(valor);
@@ -248,7 +261,7 @@ export default function ModalPresupuesto({ isOpen, onClose, selectedProdIds, pre
     });
 
   const bajarPdf = (numero, fecha, lineas, adjuntosPdf = adjuntos) => generarPdfPresupuesto({
-    empresa, fmt, numero, fecha,
+    empresa: empresaDe(tiendaDoc), fmt, numero, fecha,
     cliente: nombreCliente.trim(), telefono: telefono.trim(), email: email.trim(), notas: notas.trim(),
     items: lineas, adjuntos: adjuntosPdf, adjuntosPorHoja
   }).then(() => showToast('PDF generado correctamente'));
@@ -317,6 +330,7 @@ export default function ModalPresupuesto({ isOpen, onClose, selectedProdIds, pre
         creadoTs: Date.now(),
         estado: 'creado',
         pedidoId: null,
+        tiendaId: tiendaSel,
         ...datos
       });
     }
@@ -404,6 +418,7 @@ export default function ModalPresupuesto({ isOpen, onClose, selectedProdIds, pre
               nodo: (
                 <>
         <TarjetaColapsable compacta conservar abiertaInicial clave="presupuesto.datos" titulo="Datos del interesado" resumen={[telefono, email].filter(Boolean).join(' · ') || 'sin contacto'}>
+        {!editando && <SelectorTienda value={tiendaSel} onChange={setTiendaSel} />}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
           <div>
             <label className="fl" style={{ marginTop: 0 }}>Nombre del interesado *</label>

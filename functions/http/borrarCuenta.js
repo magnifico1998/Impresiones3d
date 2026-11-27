@@ -73,6 +73,8 @@ exports.borrarCuenta = onCall({ secrets: [mpAccessToken] }, async (request) => {
   // (catalogoTiendas/{uid} con sus productos y solicitudes recibidas).
   await db.recursiveDelete(db.doc(`users/${uid}`));
   await db.recursiveDelete(db.doc(`catalogoTiendas/${uid}`));
+  // Y el de la segunda tienda de la cuenta, si la tenía (catalogoTiendas/{uid}_t2).
+  await db.recursiveDelete(db.doc(`catalogoTiendas/${uid}_t2`));
 
   // Registros sueltos fuera del árbol users/{uid}.
   await db.doc(`solicitudesContacto/${uid}`).delete();

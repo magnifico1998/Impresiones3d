@@ -40,6 +40,7 @@ React 19 + Vite, sin router: la navegación es por estado.
 | `firebaseBase.js` | Firebase base (app + Firestore + Functions). Lo usa el catálogo público |
 | `firebase.js` | Re-exporta la base y suma Auth y Storage (app con login) |
 | `catalogo/CatalogoPublico.jsx` | Catálogo web de cada tienda, sin login |
+| `utils/tiendas.js`, `components/SelectorTienda.jsx`, `components/TarjetaTiendas.jsx` | Varias tiendas en una cuenta: reglas puras, pestañas/selector de tienda y su configuración. `AppContext` expone las listas filtradas por la pestaña activa (`pedidos`, `presupuestos`, `biblioteca`, `clientes`) y las completas (`pedidosTodos`, etc.) para lo que no distingue tienda |
 | `components/*Page.jsx` | Una por sección: Resumen, Pedidos, Presupuestos, Clientes, Calculadora, Compras, Biblioteca, Catálogo web, Preguntas frecuentes, Configuración, Mi emprendimiento, Admin |
 | `components/admin/`, `components/modals/` | Paneles y modales |
 | `components/Dialogos.jsx` | Confirmaciones y avisos propios (reemplazan a `alert`/`confirm`) |
@@ -140,7 +141,7 @@ no cambia por el codebase, así que la app las llama igual. Para sumar otro code
 
 | Colección | Contenido | Quién escribe |
 |---|---|---|
-| `users/{uid}/meta`, `clientes`, `compras`, `biblioteca`, `pedidos`, `presupuestos` | Datos de trabajo de cada cuenta | Dueño y miembros (si la cuenta no está en lectura) |
+| `users/{uid}/meta`, `clientes`, `compras`, `biblioteca`, `pedidos`, `presupuestos` | Datos de trabajo de cada cuenta. Clientes, biblioteca, pedidos y presupuestos llevan `tiendaId` (sin él, la tienda principal); la segunda tienda se configura en `meta/config` → `config.tiendas` | Dueño y miembros (si la cuenta no está en lectura) |
 | `users/{uid}/suscripcion/actual` (+ `eventos`, `contadores/{cicloId}`) | Estado de la suscripción, historial y consumo del ciclo | Solo Cloud Functions |
 | `planes` | Planes, precios y límites | Admin |
 | `faq`, `faqMeta` | Preguntas frecuentes | Admin |
@@ -159,7 +160,7 @@ no cambia por el codebase, así que la app las llama igual. Para sumar otro code
 | `users/{uid}/inventarioMovimientos` | Consumos, ajustes, bajas y carga inicial (importada de CSV) del inventario (el stock se calcula con las compras) | Dueño y miembros |
 | `configFacturacion/emisor` | Datos del emisor, entorno y si se factura automático | Admin |
 | `arcaTickets`, `arcaNumeracion` | Ticket de acceso a ARCA y candado de numeración | Solo Cloud Functions (sin acceso desde la app) |
-| `catalogoTiendas/{uid}` (+ `productos`, `solicitudes`) | Catálogo público de cada tienda | Dueño; los visitantes solo crean solicitudes |
+| `catalogoTiendas/{uid}` y `catalogoTiendas/{uid}_t2` (+ `productos`, `solicitudes`) | Catálogo público de cada tienda de la cuenta (la segunda lleva el sufijo `_t2`; las reglas toman la cuenta de lo que va antes del `_`) | Dueño; los visitantes solo crean solicitudes |
 | `invitacionesMiembro/{email}` | Vínculos de equipo | Solo Cloud Functions |
 | `tickets/{id}` (+ `adjuntos/log`) | Tickets de soporte; el log con el contexto técnico sólo lo lee el admin | Solo Cloud Functions; leen el admin y la cuenta |
 | `users/{uid}/conectores/{id}`, `trabajosImpresion/{id}`, `codigosConector/{codigo}` | Conectores de impresión vinculados, cola de envíos a impresoras y códigos de vinculación | Conectores y códigos: Cloud Functions (y el conector, su latido); cola: la cuenta pide/cancela y el conector avanza el estado |

@@ -2,15 +2,22 @@ import { doc, setDoc, updateDoc, deleteDoc, writeBatch } from 'firebase/firestor
 import { db } from '../firebase';
 import { camposCambiados, hayCambios, proyeccionCatalogoProducto, refCatalogoProducto } from './documentos';
 import { precioNeto } from '../utils/precioNeto';
+import { catalogoIdDe, tiendaDe } from '../utils/tiendas';
 
 // Altas, cambios y bajas de cada colección de la cuenta (compras, presupuestos,
 // clientes, biblioteca, FAQ, pedidos). Son funciones comunes, sin estado propio:
 // AppProvider las arma en cada render con lo que tiene cargado en ese momento.
 //   ctx: { cuentaId, compras, presupuestos, clientes, biblioteca, faq, pedidos,
-//          planContratado, consumoActual, mostrarErrorGuardado, showToast }
+//          planContratado, consumoActual, mostrarErrorGuardado, showToast, tiendaAlta }
+// Las listas son TODAS las de la cuenta (no las de la pestaña de tienda activa):
+// buscar por id tiene que andar sin importar la tienda. `tiendaAlta` es la
+// tienda a la que va lo que se crea sin elegir una (ver utils/tiendas.js).
 export function crearAccionesDatos(ctx) {
-  const { cuentaId, compras, presupuestos, clientes, biblioteca, faq, pedidos, planContratado, consumoActual, mostrarErrorGuardado, showToast } = ctx;
-  const catalogoProductoDocRef = (id) => refCatalogoProducto(cuentaId, id);
+  const { cuentaId, compras, presupuestos, clientes, biblioteca, faq, pedidos, planContratado, consumoActual, mostrarErrorGuardado, showToast, tiendaAlta } = ctx;
+  // Copia pública de un producto: vive en el catálogo de SU tienda.
+  const catalogoProductoDocRef = (producto) => refCatalogoProducto(catalogoIdDe(cuentaId, tiendaDe(producto)), producto.id);
+  // Lo nuevo queda en la tienda que traiga o, si no trae, en la de la pestaña activa.
+  const conTienda = (item) => ({ ...item, tiendaId: item.tiendaId || tiendaAlta });
 
   // ---------------------------------------------------------------------
   // Compras: subcolección propia (users/{uid}/compras/{compraId}), un
@@ -63,7 +70,7 @@ export function crearAccionesDatos(ctx) {
 
   const addPresupuesto = async (item) => {
     try {
-      await setDoc(presupuestoDocRef(item.id), item);
+      await setDoc(presupuestoDocRef(item.id), conTienda(item));
       return true;
     } catch (e) {
       console.error("Error al guardar presupuesto:", e);
@@ -117,7 +124,7 @@ export function crearAccionesDatos(ctx) {
 
   const addCliente = async (item) => {
     try {
-      await setDoc(clienteDocRef(item.id), item);
+      await setDoc(clienteDocRef(item.id), conTienda(item));
     } catch (e) {
       console.error("Error al guardar cliente:", e);
       mostrarErrorGuardado('⚠ No se pudo guardar el cliente en la nube.');
@@ -167,7 +174,7 @@ export function crearAccionesDatos(ctx) {
   // Devuelve true si se guardó y false si falló (la importación masiva de productos necesita saberlo).
   const addProducto = async (item) => {
     try {
-      await setDoc(productoDocRef(item.id), item);
+      await setDoc(productoDocRef(item.id), conTienda(item));
       return true;
     } catch (e) {
       console.error("Error al guardar producto:", e);
@@ -191,7 +198,7 @@ export function crearAccionesDatos(ctx) {
         // nombre e imágenes viejos.
         const batch = writeBatch(db);
         batch.update(productoDocRef(id), cambios);
-        batch.set(catalogoProductoDocRef(id), proyeccionCatalogoProducto(nuevo));
+        batch.set(catalogoProductoDocRef(nuevo), proyeccionCatalogoProducto(nuevo));
         await batch.commit();
       } else {
         await updateDoc(productoDocRef(id), cambios);
@@ -219,7 +226,7 @@ export function crearAccionesDatos(ctx) {
       // no falla en Firestore y el flag local puede estar desactualizado.
       const batch = writeBatch(db);
       batch.delete(productoDocRef(id));
-      batch.delete(catalogoProductoDocRef(id));
+      batch.delete(catalogoProductoDocRef(biblioteca.find(p => p.id === id) || { id }));
       await batch.commit();
     } catch (e) {
       console.error("Error al eliminar producto:", e);
@@ -300,7 +307,7 @@ export function crearAccionesDatos(ctx) {
         if (!hayCambios(cambios)) return;
         agregarOp(productoDocRef(p.id), cambios, { parcial: true });
         if (nuevo.pub) {
-          agregarOp(catalogoProductoDocRef(p.id), proyeccionCatalogoProducto(nuevo));
+          agregarOp(catalogoProductoDocRef(nuevo), proyeccionCatalogoProducto(nuevo));
         }
       });
       batches.push(batch);
@@ -369,7 +376,7 @@ export function crearAccionesDatos(ctx) {
       return false;
     }
     try {
-      await setDoc(pedidoDocRef(item.id), item);
+      await setDoc(pedidoDocRef(item.id), conTienda(item));
       return true;
     } catch (e) {
       console.error("Error al guardar pedido:", e);

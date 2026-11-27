@@ -7,6 +7,7 @@ import { useCapaModal } from '../CapaModal';
 import { confirmar } from '../Dialogos';
 import { ESTADOS_UNIBLES, esUnible, lineaDePedido, motivoNoUnible, normalizarCliente, unirPedidos } from '../../utils/unirPedidos';
 import { textoEstadoPedido } from '../../utils/estadosPedido';
+import { tiendaDe } from '../../utils/tiendas';
 
 // Unir otro pedido abierto en este (ver utils/unirPedidos.js): se suman sus piezas, precio, envío y lo abonado, y el
 // otro pedido queda cancelado como "unido". Va en un solo guardado (updatePedidosBulk): o se guardan los dos o ninguno.
@@ -14,7 +15,7 @@ import { textoEstadoPedido } from '../../utils/estadosPedido';
 //   onUnido(): se llama cuando se unieron, para cerrar el detalle (queda desactualizado).
 export default function ModalUnirPedido({ pedido, onClose, onUnido }) {
   const capaModal = useCapaModal({ onClose, activo: !!pedido });
-  const { pedidos, updatePedidosBulk } = usePedidos();
+  const { pedidosTodos: pedidos, updatePedidosBulk } = usePedidos();
   const { showToast } = useUi();
   const { fmt } = useConfig();
   const { cuentaId } = useCuenta();
@@ -27,7 +28,8 @@ export default function ModalUnirPedido({ pedido, onClose, onUnido }) {
     if (!pedido) return [];
     const cliente = normalizarCliente(pedido.cliente);
     return pedidos
-      .filter((p) => p.id !== pedido.id && esUnible(p))
+      // Sólo se unen pedidos de la misma tienda.
+      .filter((p) => p.id !== pedido.id && tiendaDe(p) === tiendaDe(pedido) && esUnible(p))
       .sort((a, b) => {
         const mismoA = normalizarCliente(a.cliente) === cliente ? 0 : 1;
         const mismoB = normalizarCliente(b.cliente) === cliente ? 0 : 1;

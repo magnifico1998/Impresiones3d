@@ -14,6 +14,7 @@ import ModalConsumoPedido from './modals/ModalConsumoPedido';
 import { ESTADOS_PEDIDO, textoEstadoPedido } from '../utils/estadosPedido';
 import { formatoNumero } from '../utils/numeros';
 import { esUnible, pedidosAbiertosDelCliente } from '../utils/unirPedidos';
+import { PestanasTienda } from './SelectorTienda';
 
 export default function PedidosPage({ onOpenNewOrder, onOpenOrderDetail }) {
   const { pedidos, updatePedido } = usePedidos();
@@ -21,7 +22,7 @@ export default function PedidosPage({ onOpenNewOrder, onOpenOrderDetail }) {
   const { cfg, fmt } = useConfig();
   const { showToast } = useUi();
   const { cuentaId, planContratado } = useCuenta();
-  const { biblioteca } = useBiblioteca();
+  const { bibliotecaTodos: biblioteca } = useBiblioteca();
   const capacidad = useCapacidadProduccion();
 
   // Al pasar un pedido a completado/enviado desde la lista, se propone
@@ -510,6 +511,7 @@ export default function PedidosPage({ onOpenNewOrder, onOpenOrderDetail }) {
           <div className="page-sub" style={{ marginBottom: 0, marginTop: '4px' }}>
             Seguimiento de órdenes, estado de impresión y entregas.
           </div>
+          <div style={{ marginTop: '12px' }}><PestanasTienda /></div>
         </div>
 
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
