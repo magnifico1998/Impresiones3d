@@ -821,6 +821,20 @@ Código: `src/utils/tiendas.js` (reglas puras), `src/context/AppContext.jsx` (pe
   contacto de la tienda del documento; lo que la tienda no cargó (ej. el email) toma el de la principal. El CUIT, la
   dirección y los datos bancarios son siempre los de la cuenta. El mail "pedido listo" sale con el nombre y el email
   de la tienda del pedido.
+- **Mover datos entre tiendas** (Mi emprendimiento → Tiendas → "Mover a otra tienda"; `src/utils/moverATienda.js`,
+  `src/context/accionesTiendas.js`): para quien ya tenía datos al sumar la segunda tienda. Se eligen productos de la
+  biblioteca de una tienda y pasan a la otra **con su stock** (es un campo del producto) y su copia del catálogo web
+  (se borra la del catálogo de origen y, si estaba publicado, se crea en el de destino). Se arrastra lo que depende
+  de ellos, siempre mirando sólo lo que está en la tienda de origen:
+  - **Pedidos y presupuestos** que llevan un producto movido: se mueven solos si todos sus productos de biblioteca
+    se mueven (las piezas sueltas de la calculadora no cuentan). Si llevan además productos que se quedan, el
+    suscriptor **decide uno por uno** dónde queda y no se puede mover hasta decidir todos.
+  - **Clientes** de esos pedidos y presupuestos (se buscan por nombre): se mueven si no les queda nada en la tienda de
+    origen; si les queda algún pedido o presupuesto, se **copian** y figuran en las dos. Si la tienda de destino ya
+    tiene uno con ese nombre, no se duplica.
+  - Primero se escriben clientes, pedidos y presupuestos y al final los productos: si algo falla a la mitad, los
+    productos siguen en origen y se puede repetir. Facturas y comprobantes siguen a su pedido; compras e inventario
+    no cambian.
 - **Quitar una tienda** sólo se puede si no tiene pedidos, presupuestos, clientes ni productos; al quitarla se borra
   su catálogo público.
 - **Facturación ARCA:** el CUIT, el punto de venta y el emisor son de la cuenta (se factura con los mismos datos desde

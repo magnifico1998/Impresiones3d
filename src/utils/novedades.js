@@ -10,7 +10,7 @@ export const NOVEDADES = [
     version: 24,
     fecha: '2026-11-27',
     items: [
-      { texto: 'Dos emprendimientos en la misma cuenta: en Mi emprendimiento → "Tiendas" sumás una segunda tienda con su propio nombre, logo y contacto. Pedidos, presupuestos, clientes, biblioteca y catálogo web quedan separados por tienda, con pestañas [Todas | Tienda A | Tienda B] arriba de cada pantalla. Las impresoras, los tiempos estimados, las compras, la facturación, los colores y el equipo se comparten. Cada tienda tiene su propio link de catálogo, y sus PDF y avisos salen con sus datos.' }
+      { texto: 'Dos emprendimientos en la misma cuenta: en Mi emprendimiento → "Tiendas" sumás una segunda tienda con su propio nombre, logo y contacto. Pedidos, presupuestos, clientes, biblioteca y catálogo web quedan separados por tienda, con pestañas [Todas | Tienda A | Tienda B] arriba de cada pantalla. Las impresoras, los tiempos estimados, las compras, la facturación, los colores y el equipo se comparten. Cada tienda tiene su propio link de catálogo, y sus PDF y avisos salen con sus datos. Si ya tenías productos, pedidos y clientes, la herramienta "Mover a otra tienda" los pasa a la tienda nueva: los productos con su stock y su catálogo, y se lleva los pedidos, presupuestos y clientes que dependen de ellos (si un pedido tiene productos de las dos tiendas, elegís dónde queda).' }
     ]
   },
   {
