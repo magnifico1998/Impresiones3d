@@ -63,7 +63,10 @@ export default function ModalMoverATienda({ onClose }) {
   const decidir = (tipo, id, valor) => setDecisiones((prev) => ({ ...prev, [tipo]: { ...prev[tipo], [id]: valor } }));
 
   const numeroPedido = (id) => `#${String(id).padStart(4, '0')}`;
-  const puedeMover = elegidos.size > 0 && plan.pendientes === 0 && !moviendo;
+  // Sin elegir productos también puede haber qué mover: pedidos que quedaron atrás en un movimiento anterior.
+  const hayQueMover = plan.productos.length + plan.pedidos.aMover.length + plan.presupuestos.aMover.length > 0;
+  const mixtos = plan.pedidos.mixtos.length + plan.presupuestos.mixtos.length;
+  const puedeMover = hayQueMover && plan.pendientes === 0 && !moviendo;
 
   const mover = async () => {
     const detalle = [
@@ -90,10 +93,11 @@ export default function ModalMoverATienda({ onClose }) {
     <div key={`${tipo}-${item.id}`} style={tarjeta}>
       <div style={{ fontWeight: 600 }}>{titulo}{item.cliente ? ` · ${item.cliente}` : ''}</div>
       <div style={{ color: 'var(--text2)', margin: '4px 0' }}>
-        Lleva <b>{item.mueven.join(', ')}</b> (se mueve) y <b>{item.quedan.join(', ')}</b> (se queda en {nombreDe(origen)}).
+        Lleva <b>{item.mueven.join(', ')}</b> (de {destino.nombre}) y <b>{item.quedan.join(', ')}</b> (de {nombreDe(origen)}).
       </div>
       <label style={{ marginRight: '14px' }}>
-        <input type="radio" name={`${tipo}-${item.id}`} checked={decisiones[tipo][item.id] === 'origen'} onChange={() => decidir(tipo, item.id, 'origen')} />{' '}
+        <input type="radio" name={`${tipo}-${item.id}`} onChange={() => decidir(tipo, item.id, 'origen')}
+          checked={decisiones[tipo][item.id] === 'origen' || (!item.obligatorio && !decisiones[tipo][item.id])} />{' '}
         Queda en {nombreDe(origen)}
       </label>
       <label>
@@ -140,11 +144,20 @@ export default function ModalMoverATienda({ onClose }) {
           ))}
         </div>
 
-        {elegidos.size > 0 && (
+        {(hayQueMover || mixtos > 0) && (
           <div style={{ ...tarjeta, background: 'var(--bg3)' }}>
             <div style={{ fontWeight: 600, marginBottom: '4px' }}>Qué se va a mover a "{destino.nombre}"</div>
             <div>{plan.productos.length} producto{plan.productos.length === 1 ? '' : 's'}, con su stock y su copia del catálogo web.</div>
-            <div>{plan.pedidos.aMover.length} pedido{plan.pedidos.aMover.length === 1 ? '' : 's'} y {plan.presupuestos.aMover.length} presupuesto{plan.presupuestos.aMover.length === 1 ? '' : 's'}, los que llevan sólo estos productos{plan.pendientes ? ' (más los que decidas abajo)' : ''}.</div>
+            <div>{plan.pedidos.aMover.length} pedido{plan.pedidos.aMover.length === 1 ? '' : 's'} y {plan.presupuestos.aMover.length} presupuesto{plan.presupuestos.aMover.length === 1 ? '' : 's'}: los que llevan sólo productos de "{destino.nombre}" (los elegidos o los que ya pasaste antes){mixtos ? ', más los que decidas abajo' : ''}.</div>
+            {plan.pedidos.aMover.length + plan.presupuestos.aMover.length > 0 && (
+              <details style={{ margin: '4px 0' }}>
+                <summary style={{ cursor: 'pointer' }}>Ver cuáles</summary>
+                <div style={{ maxHeight: '160px', overflowY: 'auto', color: 'var(--text2)', marginTop: '4px' }}>
+                  {plan.pedidos.aMover.map((m) => <div key={m.id}>Pedido {numeroPedido(m.id)} · {m.cliente || 'Sin nombre'}: {m.mueven.join(', ')}</div>)}
+                  {plan.presupuestos.aMover.map((m) => <div key={m.id}>Presupuesto N° {m.doc.numero ?? m.id} · {m.cliente || 'Sin nombre'}: {m.mueven.join(', ')}</div>)}
+                </div>
+              </details>
+            )}
             <div>
               {plan.clientes.aMover.length} cliente{plan.clientes.aMover.length === 1 ? '' : 's'} se mueven con sus pedidos
               {plan.clientes.aCopiar.length > 0 && <>; {plan.clientes.aCopiar.length} se copian (les quedan pedidos o presupuestos en {nombreDe(origen)}, así que figuran en las dos tiendas)</>}
@@ -153,10 +166,10 @@ export default function ModalMoverATienda({ onClose }) {
           </div>
         )}
 
-        {plan.pendientes > 0 && (
+        {mixtos > 0 && (
           <>
-            <div style={{ fontWeight: 600, fontSize: '13px', margin: '10px 0 6px', color: 'var(--warn)' }}>
-              Elegí dónde queda cada uno ({plan.pendientes} sin decidir)
+            <div style={{ fontWeight: 600, fontSize: '13px', margin: '10px 0 6px', color: plan.pendientes ? 'var(--warn)' : 'var(--text)' }}>
+              Con productos de las dos tiendas: elegí dónde queda cada uno{plan.pendientes ? ` (${plan.pendientes} sin decidir)` : ''}
             </div>
             {plan.pedidos.mixtos.map((m) => bloqueMixto('pedidos', `Pedido ${numeroPedido(m.id)}`, m))}
             {plan.presupuestos.mixtos.map((m) => bloqueMixto('presupuestos', `Presupuesto N° ${m.doc.numero ?? m.id}`, m))}

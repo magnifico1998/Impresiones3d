@@ -25,6 +25,32 @@ describe('Mover productos a otra tienda', () => {
     expect(plan.pendientes).toBe(0);
   });
 
+  it('reconoce por el nombre las piezas de pedidos viejos, sin bibliotecaId', () => {
+    const pedidos = [{ id: 10, cliente: 'Ana', piezas: [{ nombre: '  maceta ' }] }];
+    const plan = planearMovimiento({ ...base, productosIds: [1], pedidos });
+    expect(plan.pedidos.aMover.map((p) => p.id)).toEqual([10]);
+  });
+
+  it('con productos ya movidos antes, los pedidos que quedaron atrás aparecen sin elegir nada', () => {
+    const clientes = [{ id: 1, nombre: 'Ana' }];
+    const pedidos = [
+      { id: 10, cliente: 'Ana', piezas: [pz(9, 'Ya en t2')] },
+      { id: 11, cliente: 'Luis', piezas: [{ nombre: 'Ya en t2' }, pz(3, 'Jarro')] }
+    ];
+    const plan = planearMovimiento({ ...base, productosIds: [], pedidos, clientes });
+    expect(plan.pedidos.aMover.map((p) => p.id)).toEqual([10]);
+    expect(plan.clientes.aMover.map((c) => c.id)).toEqual([1]);
+    // El mixto se ofrece, pero no obliga a decidir porque no se está moviendo nada suyo ahora: por defecto se queda.
+    expect(plan.pedidos.mixtos.map((p) => p.id)).toEqual([11]);
+    expect(plan.pendientes).toBe(0);
+  });
+
+  it('con el mismo nombre en las dos tiendas, la pieza sin id se toma como de la tienda de origen', () => {
+    const doble = [...biblioteca, { id: 30, nombre: 'Jarro', tiendaId: 't2' }];
+    const pedidos = [{ id: 10, cliente: 'Ana', piezas: [{ nombre: 'Jarro' }] }];
+    expect(planearMovimiento({ ...base, biblioteca: doble, productosIds: [], pedidos }).pedidos.aMover).toHaveLength(0);
+  });
+
   it('un pedido que no lleva productos movidos no se toca', () => {
     const pedidos = [{ id: 10, cliente: 'Ana', piezas: [pz(3)] }, { id: 11, cliente: 'Ana', piezas: [] }];
     const plan = planearMovimiento({ ...base, productosIds: [1], pedidos });

@@ -7,7 +7,7 @@ indica dónde vive en el código, para poder verificarla.
 > Este documento se mantiene al día con el código. Si cambiás una regla,
 > actualizá la sección correspondiente en el mismo commit (ver `CLAUDE.md`).
 
-Última revisión: 2026-11-27 (varias tiendas en una misma cuenta).
+Última revisión: 2026-11-28 (mover datos entre tiendas).
 
 ---
 
@@ -826,9 +826,12 @@ Código: `src/utils/tiendas.js` (reglas puras), `src/context/AppContext.jsx` (pe
   biblioteca de una tienda y pasan a la otra **con su stock** (es un campo del producto) y su copia del catálogo web
   (se borra la del catálogo de origen y, si estaba publicado, se crea en el de destino). Se arrastra lo que depende
   de ellos, siempre mirando sólo lo que está en la tienda de origen:
-  - **Pedidos y presupuestos** que llevan un producto movido: se mueven solos si todos sus productos de biblioteca
-    se mueven (las piezas sueltas de la calculadora no cuentan). Si llevan además productos que se quedan, el
-    suscriptor **decide uno por uno** dónde queda y no se puede mover hasta decidir todos.
+  - **Pedidos y presupuestos** que llevan un producto movido, o uno que ya está en la tienda de destino (quedó atrás
+    en un movimiento anterior; aparecen aunque no se elija ningún producto): se mueven solos si todos sus productos de
+    biblioteca van para ese lado (las piezas que no son de la biblioteca no cuentan). Si llevan además productos que
+    se quedan, el suscriptor **decide uno por uno**: es obligatorio si incluyen un producto que se está moviendo, y si
+    no, por defecto se quedan. La pieza se reconoce por el id del producto y, en pedidos viejos que no lo guardan, por
+    el nombre (si está en las dos tiendas, se toma el de origen).
   - **Clientes** de esos pedidos y presupuestos (se buscan por nombre): se mueven si no les queda nada en la tienda de
     origen; si les queda algún pedido o presupuesto, se **copian** y figuran en las dos. Si la tienda de destino ya
     tiene uno con ese nombre, no se duplica.
