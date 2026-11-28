@@ -17,6 +17,52 @@ const clave = (nombre) => String(nombre || '').trim().toLowerCase().replace(/\s+
 
 const normaliza = (t) => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
+// Clientes: los de los pedidos y presupuestos que se mueven (`movidos`), buscados por nombre en la tienda de origen.
+function planearClientes({ movidos, origen, destino, pedidos, presupuestos, clientes }) {
+  const idsPedidos = new Set(movidos.pedidos.map((m) => m.id));
+  const idsPresupuestos = new Set(movidos.presupuestos.map((m) => m.id));
+  const nombresMovidos = new Set([...movidos.pedidos, ...movidos.presupuestos].map((m) => clave(m.cliente)).filter(Boolean));
+  const nombresQueQuedan = new Set([
+    ...pedidos.filter((p) => tiendaDe(p) === origen && !idsPedidos.has(p.id)).map((p) => clave(p.cliente)),
+    ...presupuestos.filter((p) => tiendaDe(p) === origen && !idsPresupuestos.has(p.id)).map((p) => clave(p.cliente))
+  ]);
+  const plan = { aMover: [], aCopiar: [], yaEnDestino: [] };
+  nombresMovidos.forEach((nombre) => {
+    const cliente = clientes.find((c) => tiendaDe(c) === origen && clave(c.nombre) === nombre);
+    if (!cliente) return;
+    if (clientes.some((c) => tiendaDe(c) === destino && clave(c.nombre) === nombre)) plan.yaEnDestino.push(cliente);
+    else if (nombresQueQuedan.has(nombre)) plan.aCopiar.push(cliente);
+    else plan.aMover.push(cliente);
+  });
+  return plan;
+}
+
+// Pedidos y presupuestos elegidos a mano (casillas de las listas), por ejemplo los que no se reconocen por sus
+// productos porque cambiaron de nombre. No mueve productos. Un pedido nacido de un presupuesto y ese presupuesto
+// van siempre juntos. Lo que ya está en la tienda de destino no se toca.
+export function planearDocumentos({ pedidoIds = [], presupuestoIds = [], destino, pedidos, presupuestos, clientes }) {
+  const idsPedidos = new Set(pedidoIds);
+  const idsPresupuestos = new Set(presupuestoIds);
+  pedidos.filter((p) => idsPedidos.has(p.id) && p.presupuestoId != null).forEach((p) => idsPresupuestos.add(p.presupuestoId));
+  presupuestos.filter((p) => idsPresupuestos.has(p.id) && p.pedidoId != null).forEach((p) => idsPedidos.add(p.pedidoId));
+
+  const elegidos = (docs, ids) => docs.filter((d) => ids.has(d.id) && tiendaDe(d) !== destino);
+  const pedidosAMover = elegidos(pedidos, idsPedidos);
+  const presupuestosAMover = elegidos(presupuestos, idsPresupuestos);
+
+  const planClientes = { aMover: [], aCopiar: [], yaEnDestino: [] };
+  new Set([...pedidosAMover, ...presupuestosAMover].map(tiendaDe)).forEach((origen) => {
+    const deEsaTienda = (docs) => docs.filter((d) => tiendaDe(d) === origen);
+    const parcial = planearClientes({
+      movidos: { pedidos: deEsaTienda(pedidosAMover), presupuestos: deEsaTienda(presupuestosAMover) },
+      origen, destino, pedidos, presupuestos, clientes
+    });
+    Object.keys(planClientes).forEach((k) => planClientes[k].push(...parcial[k]));
+  });
+
+  return { productos: [], pedidos: { aMover: pedidosAMover }, presupuestos: { aMover: presupuestosAMover }, clientes: planClientes };
+}
+
 // productosIds: ids de biblioteca a mover. decisiones: { pedidos: { [id]: 'origen' | 'destino' }, presupuestos: { ... } },
 // sólo para los mixtos. Devuelve el plan completo y cuántas decisiones faltan (`pendientes`).
 export function planearMovimiento({ productosIds, origen, destino, biblioteca, pedidos, presupuestos, clientes, decisiones = {} }) {
@@ -65,30 +111,15 @@ export function planearMovimiento({ productosIds, origen, destino, biblioteca, p
   const sinDecidir = (mixtos, decididos = {}) => mixtos.filter((m) => m.obligatorio && !decididos[m.id]).length;
   const pendientes = sinDecidir(ped.mixtos, decisiones.pedidos) + sinDecidir(pre.mixtos, decisiones.presupuestos);
 
-  // Clientes: los de los pedidos y presupuestos que se mueven, buscados por nombre en la tienda de origen.
-  const idsPedidosMovidos = new Set(pedidosAMover.map((m) => m.id));
-  const idsPresupuestosMovidos = new Set(presupuestosAMover.map((m) => m.id));
-  const nombresMovidos = new Set([...pedidosAMover, ...presupuestosAMover].map((m) => clave(m.cliente)).filter(Boolean));
-  const nombresQueQuedan = new Set([
-    ...pedidos.filter((p) => tiendaDe(p) === origen && !idsPedidosMovidos.has(p.id)).map((p) => clave(p.cliente)),
-    ...presupuestos.filter((p) => tiendaDe(p) === origen && !idsPresupuestosMovidos.has(p.id)).map((p) => clave(p.cliente))
-  ]);
-  const clientesAMover = [];
-  const clientesACopiar = [];
-  const clientesYaEnDestino = [];
-  nombresMovidos.forEach((nombre) => {
-    const cliente = clientes.find((c) => tiendaDe(c) === origen && clave(c.nombre) === nombre);
-    if (!cliente) return;
-    if (clientes.some((c) => tiendaDe(c) === destino && clave(c.nombre) === nombre)) clientesYaEnDestino.push(cliente);
-    else if (nombresQueQuedan.has(nombre)) clientesACopiar.push(cliente);
-    else clientesAMover.push(cliente);
+  const planClientes = planearClientes({
+    movidos: { pedidos: pedidosAMover, presupuestos: presupuestosAMover }, origen, destino, pedidos, presupuestos, clientes
   });
 
   return {
     productos: biblioteca.filter((p) => tiendaDe(p) === origen && aMover.has(String(p.id))),
     pedidos: { aMover: pedidosAMover, mixtos: ped.mixtos },
     presupuestos: { aMover: presupuestosAMover, mixtos: pre.mixtos },
-    clientes: { aMover: clientesAMover, aCopiar: clientesACopiar, yaEnDestino: clientesYaEnDestino },
+    clientes: planClientes,
     pendientes
   };
 }

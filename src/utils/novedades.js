@@ -7,6 +7,13 @@
 
 export const NOVEDADES = [
   {
+    version: 26,
+    fecha: '2026-11-28',
+    items: [
+      { texto: 'Pasá pedidos y presupuestos de una tienda a otra uno por uno o de a varios: tildalos en la lista y tocá "Mover a…". Sus clientes los acompañan, y un pedido viaja junto con el presupuesto del que nació.' }
+    ]
+  },
+  {
     version: 25,
     fecha: '2026-11-27',
     items: [

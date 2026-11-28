@@ -10,6 +10,7 @@ import { doc, getDocFromServer } from 'firebase/firestore';
 import { db } from '../firebase';
 import { resumenDeProductos } from '../utils/resumenPresupuesto';
 import { PestanasTienda } from './SelectorTienda';
+import BarraMoverTienda from './BarraMoverTienda';
 import { tiendaDe } from '../utils/tiendas';
 
 // Presupuestos guardados (users/{uid}/presupuestos), separados de los
@@ -31,7 +32,14 @@ export default function PresupuestosPage({ onOpenNuevo, onOpenEditar, onVerPedid
   const { presupuestos, updatePresupuesto, removePresupuesto } = usePresupuestos();
   const { addPedido, pedidosTodos: pedidos } = usePedidos();
   const { bibliotecaTodos: biblioteca } = useBiblioteca();
-  const { cfg, getNewId, empresaDe, fmt } = useConfig();
+  const { cfg, getNewId, empresaDe, fmt, hayVariasTiendas } = useConfig();
+  // Presupuestos tildados para pasarlos a otra tienda (sólo con dos tiendas).
+  const [elegidos, setElegidos] = useState(() => new Set());
+  const alternarElegido = (id) => setElegidos((prev) => {
+    const sig = new Set(prev);
+    if (sig.has(id)) sig.delete(id); else sig.add(id);
+    return sig;
+  });
   const { clientesTodos: clientes, addCliente } = useClientes();
   const { showToast } = useUi();
   const { cuentaId } = useCuenta();
@@ -269,6 +277,12 @@ export default function PresupuestosPage({ onOpenNuevo, onOpenEditar, onVerPedid
       </div>
 
 
+      {/* Sólo cuentan los tildados que se están viendo: al cambiar de pestaña o de filtro no se mueve nada oculto. */}
+      <BarraMoverTienda
+        presupuestoIds={visibles.filter((p) => elegidos.has(p.id)).map((p) => p.id)}
+        onListo={() => setElegidos(new Set())}
+      />
+
       {!visibles.length ? (
         <div className="empty">
           {presupuestos.length
@@ -280,6 +294,17 @@ export default function PresupuestosPage({ onOpenNuevo, onOpenEditar, onVerPedid
           <table className="data-table tabla-presupuestos">
             <thead>
               <tr>
+                {hayVariasTiendas && (
+                  <th style={{ width: '32px' }}>
+                    <input
+                      type="checkbox"
+                      checked={visibles.every((p) => elegidos.has(p.id))}
+                      onChange={(e) => setElegidos(new Set(e.target.checked ? visibles.map((p) => p.id) : []))}
+                      title="Elegir todos los que se ven"
+                      aria-label="Elegir todos los presupuestos que se ven"
+                    />
+                  </th>
+                )}
                 <th>N°</th>
                 <th>Fecha</th>
                 <th>Cliente</th>
@@ -294,6 +319,12 @@ export default function PresupuestosPage({ onOpenNuevo, onOpenEditar, onVerPedid
                 const abierto = ABIERTOS.includes(p.estado);
                 return (
                   <tr key={p.id}>
+                    {hayVariasTiendas && (
+                      <td>
+                        <input type="checkbox" checked={elegidos.has(p.id)} onChange={() => alternarElegido(p.id)}
+                          aria-label={`Elegir el presupuesto N° ${p.numero} para mover a otra tienda`} />
+                      </td>
+                    )}
                     <td style={{ fontFamily: 'var(--mono)' }}>{p.numero}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{fechaVisible(p.fecha)}</td>
                     <td>

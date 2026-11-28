@@ -15,11 +15,19 @@ import { ESTADOS_PEDIDO, textoEstadoPedido } from '../utils/estadosPedido';
 import { formatoNumero } from '../utils/numeros';
 import { esUnible, pedidosAbiertosDelCliente } from '../utils/unirPedidos';
 import { PestanasTienda } from './SelectorTienda';
+import BarraMoverTienda from './BarraMoverTienda';
 
 export default function PedidosPage({ onOpenNewOrder, onOpenOrderDetail }) {
   const { pedidos, updatePedido } = usePedidos();
   const { clientes } = useClientes();
-  const { cfg, fmt } = useConfig();
+  const { cfg, fmt, hayVariasTiendas } = useConfig();
+  // Pedidos tildados para pasarlos a otra tienda (sólo con dos tiendas).
+  const [elegidos, setElegidos] = useState(() => new Set());
+  const alternarElegido = (id) => setElegidos((prev) => {
+    const sig = new Set(prev);
+    if (sig.has(id)) sig.delete(id); else sig.add(id);
+    return sig;
+  });
   const { showToast } = useUi();
   const { cuentaId, planContratado } = useCuenta();
   const { bibliotecaTodos: biblioteca } = useBiblioteca();
@@ -288,6 +296,17 @@ export default function PedidosPage({ onOpenNewOrder, onOpenOrderDetail }) {
         style={alerta ? { borderLeft: `4px solid ${alerta.color}` } : undefined}
       >
         <div className="pedido-izq" style={{ flex: '1 1 22%', minWidth: 0, maxWidth: '26%', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {hayVariasTiendas && (
+            <input
+              type="checkbox"
+              checked={elegidos.has(p.id)}
+              onClick={(e) => e.stopPropagation()}
+              onChange={() => alternarElegido(p.id)}
+              title="Elegir para mover a otra tienda"
+              aria-label={`Elegir el pedido de ${p.cliente} para mover a otra tienda`}
+              style={{ flexShrink: 0, width: '16px', height: '16px' }}
+            />
+          )}
           {prioridad && (
             <div
               title="Prioridad de producción"
@@ -661,6 +680,12 @@ export default function PedidosPage({ onOpenNewOrder, onOpenOrderDetail }) {
         </div>
       </div>
 
+
+      {/* Sólo cuentan los tildados que se están viendo: al cambiar de pestaña o de período no se mueve nada oculto. */}
+      <BarraMoverTienda
+        pedidoIds={pedidosDelPeriodo.filter((p) => elegidos.has(p.id)).map((p) => p.id)}
+        onListo={() => setElegidos(new Set())}
+      />
 
       <div id="lista-pedidos">
         {!sortedPedidos.length ? (

@@ -7,7 +7,7 @@ indica dónde vive en el código, para poder verificarla.
 > Este documento se mantiene al día con el código. Si cambiás una regla,
 > actualizá la sección correspondiente en el mismo commit (ver `CLAUDE.md`).
 
-Última revisión: 2026-11-28 (mover datos entre tiendas).
+Última revisión: 2026-11-28 (mover pedidos y presupuestos a mano entre tiendas).
 
 ---
 
@@ -838,6 +838,11 @@ Código: `src/utils/tiendas.js` (reglas puras), `src/context/AppContext.jsx` (pe
   - Primero se escriben clientes, pedidos y presupuestos y al final los productos: si algo falla a la mitad, los
     productos siguen en origen y se puede repetir. Facturas y comprobantes siguen a su pedido; compras e inventario
     no cambian.
+- **Mover a mano** (casillas en las listas de Pedidos y Presupuestos, sólo con dos tiendas;
+  `components/BarraMoverTienda.jsx`, `planearDocumentos`): para lo que la herramienta no reconoce, por ejemplo
+  pedidos con productos a los que después se les cambió el nombre. No mueve productos. Un pedido nacido de un
+  presupuesto y ese presupuesto van juntos; los clientes siguen la misma regla (se mueven o se copian). Sólo se
+  mueve lo tildado que está a la vista (pestaña, período y filtro actuales).
 - **Quitar una tienda** sólo se puede si no tiene pedidos, presupuestos, clientes ni productos; al quitarla se borra
   su catálogo público.
 - **Facturación ARCA:** el CUIT, el punto de venta y el emisor son de la cuenta (se factura con los mismos datos desde

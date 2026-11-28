@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { planearMovimiento } from '../src/utils/moverATienda';
+import { planearMovimiento, planearDocumentos } from '../src/utils/moverATienda';
 
 const biblioteca = [
   { id: 1, nombre: 'Maceta' },
@@ -137,5 +137,47 @@ describe('Mover productos a otra tienda', () => {
     ];
     const plan = planearMovimiento({ ...base, productosIds: [1], pedidos, clientes, decisiones: { pedidos: { 11: 'origen' } } });
     expect(plan.clientes.aCopiar.map((c) => c.id)).toEqual([1]);
+  });
+});
+
+describe('Mover pedidos y presupuestos elegidos a mano', () => {
+  const clientes = [{ id: 1, nombre: 'Ana' }];
+  const pedidos = [
+    { id: 10, cliente: 'Ana', presupuestoId: 20, piezas: [{ nombre: 'Nombre viejo' }] },
+    { id: 11, cliente: 'Ana', piezas: [] },
+    { id: 12, cliente: 'Eva', tiendaId: 't2', piezas: [] }
+  ];
+  const presupuestos = [{ id: 20, cliente: 'Ana', pedidoId: 10, items: [] }];
+  const datos = { destino: 't2', pedidos, presupuestos, clientes };
+
+  it('mueve sólo lo elegido, sin productos, y copia al cliente al que le queda algo', () => {
+    const plan = planearDocumentos({ ...datos, pedidoIds: [11] });
+    expect(plan.productos).toEqual([]);
+    expect(plan.pedidos.aMover.map((p) => p.id)).toEqual([11]);
+    expect(plan.presupuestos.aMover).toHaveLength(0);
+    expect(plan.clientes.aCopiar.map((c) => c.id)).toEqual([1]);
+  });
+
+  it('un pedido y el presupuesto del que nació van juntos, elija cualquiera de los dos', () => {
+    for (const eleccion of [{ pedidoIds: [10] }, { presupuestoIds: [20] }]) {
+      const plan = planearDocumentos({ ...datos, ...eleccion });
+      expect(plan.pedidos.aMover.map((p) => p.id)).toEqual([10]);
+      expect(plan.presupuestos.aMover.map((p) => p.id)).toEqual([20]);
+    }
+  });
+
+  it('si se lleva todo lo del cliente, el cliente se mueve', () => {
+    const plan = planearDocumentos({ ...datos, pedidoIds: [10, 11] });
+    expect(plan.clientes.aMover.map((c) => c.id)).toEqual([1]);
+  });
+
+  it('lo que ya está en la tienda de destino no se toca', () => {
+    const plan = planearDocumentos({ ...datos, pedidoIds: [12] });
+    expect(plan.pedidos.aMover).toHaveLength(0);
+  });
+
+  it('sirve también para volver a la principal', () => {
+    const plan = planearDocumentos({ ...datos, destino: 'principal', pedidoIds: [12] });
+    expect(plan.pedidos.aMover.map((p) => p.id)).toEqual([12]);
   });
 });
