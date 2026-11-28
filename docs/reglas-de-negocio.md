@@ -7,7 +7,7 @@ indica dónde vive en el código, para poder verificarla.
 > Este documento se mantiene al día con el código. Si cambiás una regla,
 > actualizá la sección correspondiente en el mismo commit (ver `CLAUDE.md`).
 
-Última revisión: 2026-11-28 (mover pedidos y presupuestos a mano entre tiendas).
+Última revisión: 2026-11-28 (archivos G-code compartidos entre productos).
 
 ---
 
@@ -940,6 +940,23 @@ Código: `src/utils/stock.js`, `src/components/StockPage.jsx`, `src/catalogo/Vis
   "En verificación" como siempre.
 - El stock no se reserva al armar el carrito: se descuenta al importar. Dos compradores pueden pedir lo mismo a la vez;
   gana el que se importa primero y el otro queda con esa parte a pedido.
+
+## Archivos compartidos entre productos
+
+Código: `src/utils/archivosCompartidos.js`, `src/utils/archivosGcode.js`, `src/components/ArchivosCompartidos.jsx`,
+`functions/triggers/onGcodeSubido.js` (`borrarArchivosDeProducto`).
+
+- Un mismo G-code / 3MF puede usarse en **varios productos** (también de tiendas distintas): se guarda y ocupa
+  espacio **una sola vez**. La ficha lleva `productoIds`; sin esa lista, vale su `productoId`.
+- Desde 📄 de un producto: **"Usar un archivo ya subido"** (el de otro producto) o **"Compartir"** (elegir en qué
+  otros productos usar uno).
+- Al **subir** un archivo idéntico a otro guardado (misma huella SHA-256) no se vuelve a subir: se asigna el que ya
+  estaba. Los subidos antes de esta función no tienen huella.
+- **"Buscar archivos repetidos"**: compara los que coinciden en formato y tamaño bajándolos (un 3MF, por lo que
+  tiene adentro) y, con confirmación, deja una sola copia usada por todos esos productos y borra el resto. Un archivo
+  con un envío a impresora en curso no se borra.
+- La **✕** quita el archivo del producto; sólo se borra (y libera espacio) cuando no lo usa ningún otro. Lo mismo al
+  borrar un producto de la Biblioteca.
 
 ## Envío de G-code desde un pedido
 

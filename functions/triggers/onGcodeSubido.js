@@ -160,14 +160,36 @@ exports.onGcodeBorrado = onObjectDeleted(async (event) => {
   }
 });
 
-// Borra los archivos de un producto (al borrarlo de la Biblioteca).
+// Al borrar un producto de la Biblioteca: se saca de sus archivos y se borran los que no usa ningún otro. Un
+// archivo compartido lleva la lista en productoIds (ver src/utils/archivosCompartidos.js).
 exports.borrarArchivosDeProducto = async (uid, productoId) => {
-  const fichas = await db.collection(`users/${uid}/gcode`).where('productoId', '==', String(productoId)).get();
-  if (fichas.empty) return;
+  const id = String(productoId);
+  const coleccion = db.collection(`users/${uid}/gcode`);
+  const [propias, compartidas] = await Promise.all([
+    coleccion.where('productoId', '==', id).get(),
+    coleccion.where('productoIds', 'array-contains', id).get()
+  ]);
+  const refs = new Map([...propias.docs, ...compartidas.docs].map((d) => [d.id, d.ref]));
+  if (!refs.size) return;
   const bucket = getStorage().bucket();
-  for (const f of fichas.docs) {
-    await bucket.file(`users/${uid}/gcode/${f.id}.br`).delete({ ignoreNotFound: true });
-    await bucket.file(`users/${uid}/gcode-entrada/${f.id}`).delete({ ignoreNotFound: true });
-    await f.ref.delete();
+  for (const [archivoId, ref] of refs) {
+    // En una transacción: al borrar varios productos juntos, dos ejecuciones pueden tocar la misma ficha.
+    const sobra = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return false;
+      const ficha = snap.data();
+      const usan = Array.isArray(ficha.productoIds) ? ficha.productoIds : [ficha.productoId];
+      if (!usan.includes(id)) return false;
+      const quedan = usan.filter((x) => x !== id);
+      if (quedan.length) {
+        tx.update(ref, { productoIds: quedan });
+        return false;
+      }
+      tx.delete(ref);
+      return true;
+    });
+    if (!sobra) continue;
+    await bucket.file(`users/${uid}/gcode/${archivoId}.br`).delete({ ignoreNotFound: true });
+    await bucket.file(`users/${uid}/gcode-entrada/${archivoId}`).delete({ ignoreNotFound: true });
   }
 };

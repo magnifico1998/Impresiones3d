@@ -1,4 +1,4 @@
-import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, Timestamp, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, serverTimestamp, Timestamp, updateDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, getMetadata, ref } from 'firebase/storage';
 import { db, functions, storage } from '../firebase';
@@ -44,6 +44,12 @@ export const escucharTrabajos = (cuentaId, alCambiar) => onSnapshot(
   (snap) => alCambiar(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
   (err) => console.error('Error al escuchar los trabajos de impresión:', err)
 );
+
+// Archivos con un envío en cola o mandándose: el conector todavía los tiene que bajar.
+export async function archivosConEnvioEnCurso(cuentaId) {
+  const snap = await getDocs(collection(db, 'users', cuentaId, 'trabajosImpresion'));
+  return new Set(snap.docs.map((d) => d.data()).filter((t) => ['pendiente', 'enviando'].includes(t.estado)).map((t) => t.archivoId));
+}
 
 // Programa del conector (un .zip con el .exe y el LEEME), subido a Storage con
 // scripts/subir-conector.mjs. Devuelve { url, bytes }.

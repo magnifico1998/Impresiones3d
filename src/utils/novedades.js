@@ -10,6 +10,7 @@ export const NOVEDADES = [
     version: 26,
     fecha: '2026-11-28',
     items: [
+      { texto: 'Un mismo archivo G-code o 3MF ahora sirve para varios productos y ocupa espacio una sola vez: desde 📄 de un producto usás uno ya subido o compartís el suyo con otros, al subir uno repetido no se duplica, y "Buscar archivos repetidos" junta las copias que ya tenías y te libera espacio.' },
       { texto: 'Pasá pedidos y presupuestos de una tienda a otra uno por uno o de a varios: tildalos en la lista y tocá "Mover a…". Sus clientes los acompañan, y un pedido viaja junto con el presupuesto del que nació.' }
     ]
   },

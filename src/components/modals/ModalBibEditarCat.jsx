@@ -7,6 +7,7 @@ import BotonSubirImagenes from '../BotonSubirImagenes';
 import CampoMoneda from '../CampoMoneda';
 import ModalArchivosGcode from './ModalArchivosGcode';
 import { escucharArchivosGcode } from '../../utils/archivosGcode';
+import { esDeProducto } from '../../utils/archivosCompartidos';
 import { fotoDeColor, normalizarFotosColor, ponerFotoColor } from '../../utils/fotosColor';
 import { estaMarcado, marcarColor } from '../../utils/coloresProducto';
 
@@ -238,7 +239,7 @@ export default function ModalBibEditarCat({ isOpen, onClose, editId }) {
   };
 
   const productoEditado = biblioteca.find(p => p.id === editId);
-  const cantidadGcode = archivosGcode.filter(a => a.productoId === String(editId) && a.estado !== 'error').length;
+  const cantidadGcode = archivosGcode.filter(a => esDeProducto(a, editId) && a.estado !== 'error').length;
 
   return (
     <>

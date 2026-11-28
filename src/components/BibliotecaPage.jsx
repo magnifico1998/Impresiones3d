@@ -10,6 +10,7 @@ import ModalProductoSinImpresion from './modals/ModalProductoSinImpresion';
 import ModalImportarProductos from './modals/ModalImportarProductos';
 import { esSinImpresion } from '../utils/productoSinImpresion';
 import { escucharArchivosGcode } from '../utils/archivosGcode';
+import { productosDeArchivo } from '../utils/archivosCompartidos';
 import { useCapaModal } from './CapaModal';
 import { formatoNumero } from '../utils/numeros';
 
@@ -358,7 +359,7 @@ export default function BibliotecaPage({ onLoadInCalculator, onOpenEditCat, onOp
   useEffect(() => (cuentaId ? escucharArchivosGcode(cuentaId, setArchivosGcode) : undefined), [cuentaId]);
   const gcodePorProducto = useMemo(() => {
     const m = {};
-    archivosGcode.forEach((a) => { m[a.productoId] = (m[a.productoId] || 0) + 1; });
+    archivosGcode.forEach((a) => { productosDeArchivo(a).forEach((id) => { m[id] = (m[id] || 0) + 1; }); });
     return m;
   }, [archivosGcode]);
 

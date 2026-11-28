@@ -1,6 +1,7 @@
-import { collection, deleteDoc, doc, onSnapshot, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
+import { arrayUnion, collection, deleteDoc, doc, getDocs, onSnapshot, query, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { deleteObject, getBytes, ref, uploadBytesResumable } from 'firebase/storage';
 import { db, storage } from '../firebase';
+import { archivosDe, candidatosRepetidos, planUnificar, productosDeArchivo } from './archivosCompartidos';
 
 // Archivos G-code de los productos de la Biblioteca.
 //
@@ -14,6 +15,8 @@ import { db, storage } from '../firebase';
 //      motivo). Un .3mf (el .gcode.3mf de Bambu Studio) se guarda entero
 //      para poder mandarlo después a la impresora tal cual.
 //   4. Al bajarlo se descomprime acá y se entrega con su nombre original.
+// Un archivo se puede usar en varios productos (utils/archivosCompartidos.js): subir uno idéntico a otro ya
+// guardado (misma huella SHA-256) no lo vuelve a subir, sólo lo asigna al producto.
 // El espacio usado lo lleva la función en suscripcion/actual.gcodeBytes.
 
 export const GB = 1024 ** 3;
@@ -39,7 +42,7 @@ export function productoDePieza(pieza, biblioteca) {
 
 // Archivos de un producto que ya se pueden usar (terminaron de comprimirse).
 export const archivosListosDe = (productoId, fichas) =>
-  fichas.filter((f) => f.productoId === String(productoId) && f.estado === 'listo');
+  archivosDe(productoId, fichas).filter((f) => f.estado === 'listo');
 
 // Cupo del plan en bytes (vacío o 0 = sin espacio).
 // Una cuenta en prueba SIN plan asignado (sin suscripcion.planId) tiene 200 MB para
@@ -74,16 +77,42 @@ async function gzip(file) {
   return new Blob([await new Response(flujo).arrayBuffer()]);
 }
 
+const aHex = (buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const sha256 = async (datos) => aHex(await crypto.subtle.digest('SHA-256', datos));
+
+// Usa en más productos un archivo ya guardado: no ocupa más espacio.
+export const compartirArchivoGcode = (cuentaId, archivo, productoIds) =>
+  updateDoc(doc(db, 'users', cuentaId, 'gcode', archivo.id), {
+    // Con los que ya tenía: una ficha vieja todavía no tiene la lista y arrayUnion la crearía sólo con los nuevos.
+    productoIds: arrayUnion(...productosDeArchivo(archivo), ...productoIds.map(String))
+  });
+
+// Saca el archivo de un producto. Si era el único que lo usaba, se borra.
+export async function quitarArchivoDeProducto(cuentaId, archivo, productoId) {
+  const quedan = productosDeArchivo(archivo).filter((id) => id !== String(productoId));
+  if (!quedan.length) return borrarArchivoGcode(cuentaId, archivo);
+  return updateDoc(doc(db, 'users', cuentaId, 'gcode', archivo.id), { productoIds: quedan });
+}
+
 // Sube un archivo para un producto. alProgreso(0..1) mientras sube.
+// Devuelve { id, compartido }: compartido es la ficha existente si el archivo ya estaba guardado.
 export async function subirArchivoGcode({ cuentaId, productoId, file, impresora, alProgreso }) {
-  const fichaRef = doc(collection(db, 'users', cuentaId, 'gcode'));
   const formato = formatoDe(file.name);
+  const hash = await sha256(await file.arrayBuffer());
+  const iguales = await getDocs(query(collection(db, 'users', cuentaId, 'gcode'), where('hash', '==', hash)));
+  const existente = iguales.docs.map((d) => ({ id: d.id, ...d.data() })).find((f) => f.formato === formato && f.estado !== 'error');
+  if (existente) {
+    await compartirArchivoGcode(cuentaId, existente, [productoId]);
+    return { id: existente.id, compartido: existente };
+  }
+  const fichaRef = doc(collection(db, 'users', cuentaId, 'gcode'));
   await setDoc(fichaRef, {
     productoId: String(productoId),
     nombre: file.name.slice(0, 200),
     formato,
     impresora: impresora || null,
     bytesOriginal: file.size,
+    hash,
     estado: 'subiendo',
     creadoEl: Timestamp.now()
   });
@@ -97,7 +126,7 @@ export async function subirArchivoGcode({ cuentaId, productoId, file, impresora,
     await new Promise((resolve, reject) => {
       tarea.on('state_changed', (s) => alProgreso?.(s.totalBytes ? s.bytesTransferred / s.totalBytes : 0), reject, resolve);
     });
-    return fichaRef.id;
+    return { id: fichaRef.id, compartido: null };
   } catch (e) {
     await deleteDoc(fichaRef).catch(() => {});
     throw e;
@@ -137,4 +166,51 @@ export async function descargarArchivoGcode(cuentaId, archivo) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+// Huella del CONTENIDO de un archivo guardado, para comparar los que se subieron antes de que se anotara el hash.
+// Un .3mf se compara por lo que tiene adentro: el zip guardado lleva la fecha en que se procesó.
+async function huellaGuardada(cuentaId, archivo) {
+  const comprimido = new Uint8Array(await getBytes(ref(storage, `users/${cuentaId}/gcode/${archivo.id}.br`)));
+  const { default: decompress } = await import('brotli/decompress');
+  const contenido = decompress(comprimido);
+  if (archivo.formato !== '3mf') return sha256(contenido);
+  const { unzipSync } = await import('fflate');
+  const partes = unzipSync(contenido);
+  const huellas = [];
+  for (const nombre of Object.keys(partes).sort()) huellas.push(`${nombre}:${await sha256(partes[nombre])}`);
+  return sha256(new TextEncoder().encode(huellas.join('\n')));
+}
+
+// Busca archivos guardados más de una vez. Baja sólo los que coinciden en formato y tamaño, para confirmar que son
+// iguales. enUso: ids con un envío en curso. alProgreso(hechos, total). Devuelve los planes (ver planUnificar).
+export async function buscarRepetidos(cuentaId, fichas, enUso, alProgreso) {
+  const candidatos = candidatosRepetidos(fichas);
+  const total = candidatos.reduce((s, g) => s + g.length, 0);
+  let hechos = 0;
+  const planes = [];
+  for (const grupo of candidatos) {
+    const porHuella = new Map();
+    for (const archivo of grupo) {
+      alProgreso?.(++hechos, total);
+      const huella = await huellaGuardada(cuentaId, archivo);
+      if (!porHuella.has(huella)) porHuella.set(huella, []);
+      porHuella.get(huella).push(archivo);
+    }
+    for (const iguales of porHuella.values()) {
+      if (iguales.length < 2) continue;
+      const plan = planUnificar(iguales, enUso);
+      if (plan.borrar.length) planes.push(plan);
+    }
+  }
+  return planes;
+}
+
+// Primero se asignan los productos al que queda y recién después se borran las copias: si algo falla en el medio,
+// ningún producto se queda sin su archivo.
+export async function unificarRepetidos(cuentaId, planes) {
+  for (const plan of planes) {
+    await compartirArchivoGcode(cuentaId, plan.conservar, plan.productos);
+    for (const copia of plan.borrar) await borrarArchivoGcode(cuentaId, copia);
+  }
 }

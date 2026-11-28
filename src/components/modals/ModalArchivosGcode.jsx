@@ -1,10 +1,12 @@
 import React, { useRef, useState } from 'react';
-import { useCuenta, useConfig, useUi } from '../../context/contextos';
+import { useCuenta, useConfig, useUi, useBiblioteca } from '../../context/contextos';
 import { confirmar } from '../Dialogos';
 import {
-  EXTENSIONES_GCODE, borrarArchivoGcode, cambiarImpresoraGcode, cupoGcode, descargarArchivoGcode,
-  esArchivoGcode, formatoBytes, subirArchivoGcode
+  EXTENSIONES_GCODE, cambiarImpresoraGcode, compartirArchivoGcode, cupoGcode, descargarArchivoGcode,
+  esArchivoGcode, formatoBytes, quitarArchivoDeProducto, subirArchivoGcode
 } from '../../utils/archivosGcode';
+import { archivosDe, esDeProducto, productosDeArchivo } from '../../utils/archivosCompartidos';
+import { SelectorArchivoGuardado, SelectorProductos, ArchivosRepetidos } from '../ArchivosCompartidos';
 import { PanelEnvio, ListaEnvios } from '../EnvioImpresora';
 import InsigniaArchivo from '../InsigniaArchivo';
 import { useCapaModal } from '../CapaModal';
@@ -33,11 +35,18 @@ export default function ModalArchivosGcode({ producto, archivos, onClose }) {
 
   // Archivo que se está por mandar a una impresora (PanelEnvio, con el conector).
   const [mandando, setMandando] = useState(null);
+  // Compartir archivos entre productos: elegir uno ya guardado, o elegir en qué productos usar uno.
+  const [eligiendoGuardado, setEligiendoGuardado] = useState(false);
+  const [compartiendoId, setCompartiendoId] = useState(null);
+  const { bibliotecaTodos } = useBiblioteca();
 
   if (!producto) return null;
 
-  const propios = archivos
-    .filter((a) => a.productoId === String(producto.id))
+  // Cuántos de los productos que lo usan siguen existiendo (para avisar que es compartido).
+  const idsDeBiblioteca = new Set(bibliotecaTodos.map((p) => String(p.id)));
+  const usadoEn = (a) => productosDeArchivo(a).filter((id) => idsDeBiblioteca.has(id));
+  const compartiendo = archivos.find((a) => a.id === compartiendoId) || null;
+  const propios = archivosDe(producto.id, archivos)
     .sort((a, b) => (b.creadoEl?.toMillis?.() || 0) - (a.creadoEl?.toMillis?.() || 0));
   const cupo = cupoGcode(planContratado, suscripcion);
   const usado = suscripcion?.gcodeBytes || 0;
@@ -59,10 +68,11 @@ export default function ModalArchivosGcode({ producto, archivos, onClose }) {
       }
       setSubiendo({ nombre: file.name, progreso: 0 });
       try {
-        await subirArchivoGcode({
+        const { compartido } = await subirArchivoGcode({
           cuentaId, productoId: producto.id, file, impresora,
           alProgreso: (p) => setSubiendo({ nombre: file.name, progreso: p })
         });
+        if (compartido) showToast(`${file.name} ya estaba guardado${compartido.nombre === file.name ? '' : ` como "${compartido.nombre}"`}: se usa el mismo archivo, sin ocupar más espacio.`, 'info', 6000);
       } catch (err) {
         console.error('No se pudo subir el G-code:', err);
         showToast(`No se pudo subir ${file.name}.`, 'error');
@@ -84,12 +94,39 @@ export default function ModalArchivosGcode({ producto, archivos, onClose }) {
   };
 
   const borrar = async (a) => {
-    if (!(await confirmar(`Se borra "${a.nombre}" y se libera su espacio.`, { titulo: '¿Borrar el archivo?', textoConfirmar: 'Borrar', peligro: true }))) return;
+    const original = archivos.find((x) => x.id === a.id) || a;
+    const otros = usadoEn(original).filter((id) => id !== String(producto.id)).length;
+    const ok = otros
+      ? await confirmar(`"${a.nombre}" se deja de usar en este producto. Sigue guardado porque lo usa${otros === 1 ? ' otro producto' : `n otros ${otros} productos`}.`, { titulo: '¿Quitar el archivo de este producto?', textoConfirmar: 'Quitar' })
+      : await confirmar(`Se borra "${a.nombre}" y se libera su espacio.`, { titulo: '¿Borrar el archivo?', textoConfirmar: 'Borrar', peligro: true });
+    if (!ok) return;
     try {
-      await borrarArchivoGcode(cuentaId, a);
+      // Los productos que ya no existen no cuentan: si no queda ninguno, el archivo se borra.
+      await quitarArchivoDeProducto(cuentaId, { ...original, productoIds: usadoEn(original).length ? usadoEn(original) : [String(producto.id)] }, producto.id);
     } catch (err) {
       console.error('No se pudo borrar el G-code:', err);
       showToast('No se pudo borrar el archivo.', 'error');
+    }
+  };
+
+  const usarGuardado = async (a) => {
+    try {
+      await compartirArchivoGcode(cuentaId, a, [producto.id]);
+      showToast(`✓ "${a.nombre}" ahora también es de este producto.`);
+    } catch (err) {
+      console.error('No se pudo compartir el archivo:', err);
+      showToast('No se pudo usar el archivo en este producto.', 'error');
+    }
+  };
+
+  const compartirCon = async (a, productoIds) => {
+    try {
+      await compartirArchivoGcode(cuentaId, a, productoIds);
+      showToast(`✓ "${a.nombre}" se usa ahora en ${productoIds.length} producto${productoIds.length === 1 ? '' : 's'} más.`);
+      setCompartiendoId(null);
+    } catch (err) {
+      console.error('No se pudo compartir el archivo:', err);
+      showToast('No se pudo compartir el archivo.', 'error');
     }
   };
 
@@ -137,6 +174,22 @@ export default function ModalArchivosGcode({ producto, archivos, onClose }) {
           </div>
         )}
 
+        {!soloLectura && (
+          <div style={{ marginBottom: '14px' }}>
+            <button className="btn btn-sm" onClick={() => setEligiendoGuardado((v) => !v)}>
+              {eligiendoGuardado ? 'Cerrar la lista' : 'Usar un archivo ya subido'}
+            </button>
+            <span style={{ fontSize: '11px', color: 'var(--text3)', marginLeft: '8px' }}>Comparte el archivo de otro producto, sin ocupar más espacio.</span>
+            {eligiendoGuardado && (
+              <SelectorArchivoGuardado
+                archivos={archivos.filter((a) => a.estado === 'listo' && !esDeProducto(a, producto.id))}
+                productos={bibliotecaTodos}
+                onUsar={usarGuardado}
+              />
+            )}
+          </div>
+        )}
+
         {propios.length === 0 && !subiendo && (
           <div style={{ fontSize: '13px', color: 'var(--text3)' }}>Este producto todavía no tiene archivos.</div>
         )}
@@ -159,7 +212,17 @@ export default function ModalArchivosGcode({ producto, archivos, onClose }) {
                   const procesando = a.estado === 'subiendo' && !(subiendo && subiendo.nombre === a.nombre);
                   return (
                     <tr key={a.id}>
-                      <td style={{ wordBreak: 'break-word' }}><InsigniaArchivo archivo={a} /> {a.nombre}</td>
+                      <td style={{ wordBreak: 'break-word' }}>
+                        <InsigniaArchivo archivo={a} /> {a.nombre}
+                        {usadoEn(archivos.find((x) => x.id === a.id) || a).length > 1 && (
+                          <div
+                            style={{ fontSize: '11px', color: 'var(--accent)', marginTop: '2px' }}
+                            title={bibliotecaTodos.filter((p) => esDeProducto(archivos.find((x) => x.id === a.id), p.id)).map((p) => p.nombre).join(', ')}
+                          >
+                            Compartido por {usadoEn(archivos.find((x) => x.id === a.id) || a).length} productos
+                          </div>
+                        )}
+                      </td>
                       <td>
                         <select
                           value={a.impresora || ''}
@@ -190,8 +253,11 @@ export default function ModalArchivosGcode({ producto, archivos, onClose }) {
                         {a.estado === 'listo' && !soloLectura && (
                           <button className="btn btn-sm" style={{ marginLeft: '6px' }} title="Mandar este archivo a una impresora (con el conector)" onClick={() => setMandando(a)}>🖨 Mandar</button>
                         )}
+                        {a.estado === 'listo' && !soloLectura && (
+                          <button className="btn btn-sm" style={{ marginLeft: '6px' }} title="Usar este mismo archivo en otros productos" onClick={() => setCompartiendoId(a.id)}>Compartir</button>
+                        )}
                         {!soloLectura && (
-                          <button className="btn btn-danger btn-sm" style={{ marginLeft: '6px' }} onClick={() => borrar(a)} title="Borrar">✕</button>
+                          <button className="btn btn-danger btn-sm" style={{ marginLeft: '6px' }} onClick={() => borrar(a)} title="Quitar de este producto">✕</button>
                         )}
                       </td>
                     </tr>
@@ -201,6 +267,18 @@ export default function ModalArchivosGcode({ producto, archivos, onClose }) {
             </table>
           </div>
         )}
+
+        {compartiendo && (
+          <SelectorProductos
+            key={compartiendo.id}
+            archivo={compartiendo}
+            productos={bibliotecaTodos.filter((p) => !esDeProducto(compartiendo, p.id))}
+            onCompartir={(ids) => compartirCon(compartiendo, ids)}
+            onCancelar={() => setCompartiendoId(null)}
+          />
+        )}
+
+        {!soloLectura && <ArchivosRepetidos archivos={archivos} />}
 
         {mandando && (
           <div style={{ marginTop: '16px' }}>

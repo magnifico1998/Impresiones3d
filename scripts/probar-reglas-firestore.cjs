@@ -141,6 +141,11 @@ const mail = (uid) => `${uid}@gmail.com`.toLowerCase();
     caso('conector: el tema tiene que ser un mapa', 'DENY', 'update', `users/${UID}/conectores/c1`, dueno, { datos: { equipo: 'PC', tema: 'rojo' }, existente: { equipo: 'PC' }, mocks: suscripcion('activa') }),
     caso('conector: la cuenta NO toca las impresoras que informa el conector', 'DENY', 'update', `users/${UID}/conectores/c1`, dueno, { datos: { equipo: 'PC', impresoras: [] }, existente: { equipo: 'PC' }, mocks: suscripcion('activa') }),
     caso('conector: el propio conector NO escribe el tema', 'DENY', 'update', `users/${UID}/conectores/c1`, auth('tecnico1', { conectorDe: UID, conectorId: 'c1' }), { datos: { equipo: 'PC', tema: { bg: '#000000' } }, existente: { equipo: 'PC' }, mocks: suscripcion('activa') }),
+    // --- Archivos G-code (se comparten entre productos con productoIds) ---
+    caso('gcode: crea la ficha con la huella', 'ALLOW', 'create', `users/${UID}/gcode/g1`, dueno, { datos: { productoId: '1', nombre: 'a.gcode', formato: 'gcode', impresora: null, bytesOriginal: 10, hash: 'abc', estado: 'subiendo', creadoEl: ahora }, mocks: suscripcion('activa') }),
+    caso('gcode: comparte el archivo con otro producto', 'ALLOW', 'update', `users/${UID}/gcode/g1`, dueno, { datos: { productoId: '1', estado: 'listo', productoIds: ['1', '2'] }, existente: { productoId: '1', estado: 'listo' }, mocks: suscripcion('activa') }),
+    caso('gcode: la lista de productos no puede quedar vacía', 'DENY', 'update', `users/${UID}/gcode/g1`, dueno, { datos: { productoId: '1', estado: 'listo', productoIds: [] }, existente: { productoId: '1', estado: 'listo' }, mocks: suscripcion('activa') }),
+    caso('gcode: NO cambia el estado ni el tamaño', 'DENY', 'update', `users/${UID}/gcode/g1`, dueno, { datos: { productoId: '1', estado: 'listo', bytes: 1 }, existente: { productoId: '1', estado: 'listo', bytes: 100 }, mocks: suscripcion('activa') }),
     // --- Envíos a impresoras ---
     caso('envíos: el dueño pide un envío válido', 'ALLOW', 'create', `users/${UID}/trabajosImpresion/t1`, dueno, {
       datos: { archivoId: 'a', productoId: 'p', nombre: 'n', formato: 'gcode', conectorId: 'c', impresoraId: 'i', impresoraNombre: 'x', accion: 'imprimir', opciones: {}, estado: 'pendiente', creadoEl: ahora, creadoPor: UID, actualizadoEl: ahora },

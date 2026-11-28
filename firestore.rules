@@ -304,18 +304,21 @@ service cloud.firestore {
     }
     // Fichas de los archivos G-code de la Biblioteca (src/utils/archivosGcode.js).
     // La cuenta crea la ficha antes de subir el archivo y sólo puede cambiar
-    // la impresora; tamaño, estado y ruta los completa onGcodeSubido. El
+    // la impresora y en qué productos se usa (productoIds, para compartir un
+    // mismo archivo); tamaño, estado y ruta los completa onGcodeSubido. El
     // espacio usado se cuenta desde Storage, no desde estas fichas.
     match /users/{uid}/gcode/{docId} {
       allow read: if (tieneAcceso(uid) && cuentaPuedeLeer(uid)) || esConectorDe(uid);
       allow create: if tieneAcceso(uid) && cuentaPuedeEscribir(uid) &&
-        request.resource.data.keys().hasOnly(['productoId', 'nombre', 'formato', 'impresora', 'bytesOriginal', 'estado', 'creadoEl']) &&
+        request.resource.data.keys().hasOnly(['productoId', 'nombre', 'formato', 'impresora', 'bytesOriginal', 'hash', 'estado', 'creadoEl']) &&
         request.resource.data.estado == 'subiendo' &&
         request.resource.data.formato in ['gcode', '3mf'] &&
         request.resource.data.productoId is string &&
         request.resource.data.nombre is string && request.resource.data.nombre.size() <= 200;
       allow update: if tieneAcceso(uid) && cuentaPuedeEscribir(uid) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['impresora']);
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['impresora', 'productoIds']) &&
+        (!('productoIds' in request.resource.data) || (request.resource.data.productoIds is list &&
+          request.resource.data.productoIds.size() > 0 && request.resource.data.productoIds.size() <= 500));
       allow delete: if tieneAcceso(uid) && cuentaPuedeEscribir(uid);
     }
     // Conectores de impresión vinculados (functions/http/conectores.js). Los
