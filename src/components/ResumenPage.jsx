@@ -12,6 +12,7 @@ import { formatoNumero } from '../utils/numeros';
 import SeccionesPersonalizables from './SeccionesPersonalizables';
 import { PestanasTienda } from './SelectorTienda';
 import { VISTA_TODAS } from '../utils/tiendas';
+import { cargosDePedido, fechaCorta, montoALiberar, pendientesDeLiberar } from '../utils/plataformasVenta';
 
 // Cuántos días faltan hasta un Timestamp de Firestore, redondeado para
 // arriba (así "faltan 0 días" nunca se muestra como "ya venció" de
@@ -240,7 +241,7 @@ export default function ResumenPage() {
   }, [diasPeriodo, fechaDesde, fechaHasta, pedidos, compras]);
 
   // Filter orders and expenses by period
-  const { filteredPedidos, completados, comprasPeriodo, totalVentas, totalCostos, gastos, ganancia, rentab, totalPendienteGlobal, movimientosVentaPeriodo } = useMemo(() => {
+  const { filteredPedidos, completados, comprasPeriodo, totalVentas, totalCostos, totalCargos, gastos, ganancia, rentab, totalPendienteGlobal, movimientosVentaPeriodo } = useMemo(() => {
     const { desde, hasta } = periodDates;
 
     // Las fechas de movimiento (fechaAbonado / fechaCompletado) siempre se
@@ -317,7 +318,10 @@ export default function ResumenPage() {
 
     const g = compPer.reduce((s, c) => s + (c.total || c.precio || 0), 0);
 
-    const gan = cfg.costoCompletoActivo ? v - c : v - c - g;
+    // Lo que cobran las plataformas (comisión, impuestos, envío a cargo) de los mismos pedidos que dan los costos.
+    const cargos = comp.reduce((s, p) => s + cargosDePedido(p).total, 0);
+
+    const gan = (cfg.costoCompletoActivo ? v - c : v - c - g) - cargos;
     const rent = v > 0 ? (gan / v * 100) : 0;
 
     const totalPend = pedidos.reduce((s, p) => s + pendienteDePedido(p), 0);
@@ -328,6 +332,7 @@ export default function ResumenPage() {
       comprasPeriodo: compPer,
       totalVentas: v,
       totalCostos: c,
+      totalCargos: cargos,
       gastos: g,
       ganancia: gan,
       rentab: rent,
@@ -335,6 +340,10 @@ export default function ResumenPage() {
       movimientosVentaPeriodo: movPeriodo
     };
   }, [pedidos, compras, periodDates, cfg.costoCompletoActivo]);
+
+  // Dinero retenido por las plataformas: no depende del período elegido, es lo que falta que te acrediten hoy.
+  const pendientesLiberacion = useMemo(() => pendientesDeLiberar(pedidos, fechaLocalHoy()), [pedidos]);
+  const totalPorLiberar = pendientesLiberacion.reduce((s, p) => s + montoALiberar(p), 0);
 
   // Aggregate helpers for graph -- reciben la lista de MOVIMIENTOS de venta
   // del período ({ monto, fecha }, ver utils/finanzasPedido.js), no pedidos:
@@ -703,7 +712,7 @@ export default function ResumenPage() {
             {fmt(ganancia)}
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text3)', marginTop: '4px' }}>
-            Margen real obtenido
+            {totalCargos > 0 ? 'Después de cargos de plataformas' : 'Margen real obtenido'}
           </div>
         </div>
 
@@ -763,6 +772,61 @@ export default function ResumenPage() {
       </div>
       )
     },
+    // Dinero que las plataformas todavía no acreditaron (pedidos con fecha de liberación futura).
+    ...(pendientesLiberacion.length || totalCargos > 0 ? [{
+      id: 'plataformas',
+      titulo: 'Plataformas de venta',
+      nodo: (
+<div className="card" style={{ marginBottom: '20px' }}>
+        <div className="card-title">Plataformas de venta</div>
+        <div className="grid3" style={{ marginBottom: '10px' }}>
+          <div className="metric-card-modern">
+            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Cargos del período</span>
+            <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--danger)', fontFamily: 'var(--display)', marginTop: '2px' }}>{fmt(totalCargos)}</div>
+            <div style={{ fontSize: '11px', color: 'var(--text3)', marginTop: '4px' }}>Costo de venta, impuestos y envío</div>
+          </div>
+          <div className="metric-card-modern warn-top">
+            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Por liberar</span>
+            <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--warn)', fontFamily: 'var(--display)', marginTop: '2px' }}>{fmt(totalPorLiberar)}</div>
+            <div style={{ fontSize: '11px', color: 'var(--text3)', marginTop: '4px' }}>{pendientesLiberacion.length} pedido{pendientesLiberacion.length === 1 ? '' : 's'} con el dinero retenido</div>
+          </div>
+          <div className="metric-card-modern">
+            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Próxima liberación</span>
+            <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text)', fontFamily: 'var(--display)', marginTop: '2px' }}>
+              {pendientesLiberacion.length ? fechaCorta(pendientesLiberacion[0].fechaLiberacion) : '—'}
+            </div>
+            <div style={{ fontSize: '11px', color: 'var(--text3)', marginTop: '4px' }}>
+              {pendientesLiberacion.length ? fmt(montoALiberar(pendientesLiberacion[0])) : 'Nada retenido'}
+            </div>
+          </div>
+        </div>
+        {pendientesLiberacion.length > 0 && (
+          <div className="res-tabla-wrap">
+            <table className="data-table" style={{ width: '100%' }}>
+              <thead>
+                <tr>
+                  <th>Libera</th>
+                  <th>Plataforma</th>
+                  <th>Cliente</th>
+                  <th style={{ textAlign: 'right' }}>A recibir</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendientesLiberacion.map((p) => (
+                  <tr key={p.id}>
+                    <td style={{ fontFamily: 'var(--mono)', whiteSpace: 'nowrap' }}>{p.fechaLiberacion.split('-').reverse().join('/')}</td>
+                    <td>{p.plataforma}</td>
+                    <td style={{ fontWeight: 500 }}>{p.cliente}</td>
+                    <td style={{ fontFamily: 'var(--mono)', textAlign: 'right', color: 'var(--accent)', fontWeight: 600 }}>{fmt(montoALiberar(p))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      )
+    }] : []),
     {
       id: 'grafico',
       titulo: 'Ventas acumuladas y carga de impresoras',

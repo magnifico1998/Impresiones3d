@@ -23,6 +23,7 @@ import TarjetaColapsable from '../TarjetaColapsable';
 import CampoNumero from '../CampoNumero';
 import SeccionesPersonalizables from '../SeccionesPersonalizables';
 import { tiendaDe } from '../../utils/tiendas';
+import { cargosDePedido, estadoLiberacion, fechaCorta, plataformasDe } from '../../utils/plataformasVenta';
 // deshacerAgregado: { pedidoId, antes } cuando se llega a este pedido recién después de
 // agregarle productos (desde la Biblioteca o la Calculadora): "antes" es el pedido tal
 // como estaba. Cerrar sin guardar (Cerrar, ✕, Esc) quita lo agregado; "Guardar cambios"
@@ -133,7 +134,9 @@ export default function ModalPedidoDetalle({ isOpen, onClose, pedidoId, onEditOr
     ? descuentoMonto
     : ((draft.precioVenta || 0) * (descuentoPct / 100));
   const precioVentaNeto = Math.max(0, (draft.precioVenta || 0) - descuentoTotal);
-  const ganancia = precioVentaNeto ? precioVentaNeto - costoTotal : 0;
+  // Lo que cuesta vender por la plataforma (comisión, impuestos, envío a cargo) baja la ganancia.
+  const cargos = cargosDePedido(draft);
+  const ganancia = precioVentaNeto ? precioVentaNeto - costoTotal - cargos.total : 0;
   const totalAbonar = precioVentaNeto + (parseFloat(draft.envio) || 0);
   const montoAbonado = parseFloat(draft.montoAbonado) || 0;
   const saldoPendiente = totalAbonar - montoAbonado;
@@ -148,7 +151,15 @@ export default function ModalPedidoDetalle({ isOpen, onClose, pedidoId, onEditOr
   // normalizamos a número acá para no volver a guardar texto en Firestore
   // -- así se ataca la causa del bug de la suma del PDF, no sólo el síntoma.
   const persistDraft = () => {
-    updatePedido(draft.id, { ...draft, envio: parseFloat(draft.envio) || 0, montoAbonado: parseFloat(draft.montoAbonado) || 0 });
+    updatePedido(draft.id, {
+      ...draft,
+      envio: parseFloat(draft.envio) || 0,
+      montoAbonado: parseFloat(draft.montoAbonado) || 0,
+      // Los cargos de plataforma también se guardan como número y no como el texto del campo.
+      ...(draft.plataforma ? {
+        costoPlataforma: cargos.venta, impuestosPlataforma: cargos.impuestos, envioPlataforma: cargos.envio
+      } : {})
+    });
   };
 
   const handleSave = async () => {
@@ -909,6 +920,11 @@ export default function ModalPedidoDetalle({ isOpen, onClose, pedidoId, onEditOr
   const resumenPiezas = draft.piezas.length ? `${draft.piezas.length} pieza${draft.piezas.length === 1 ? '' : 's'} · ${totalElaboradas}/${totalUnidades} unidades` : 'sin piezas';
   const resumenInsumos = nInsumos ? `${nInsumos} elegido${nInsumos === 1 ? '' : 's'}` : 'ninguno';
   const resumenCobro = `total ${fmt(totalAbonar)} · saldo ${fmt(saldoPendiente)}`;
+  const plataformas = plataformasDe(cfg);
+  const liberacion = estadoLiberacion(draft, fechaLocalHoy());
+  const resumenPlataforma = draft.plataforma
+    ? [draft.plataforma, cargos.total > 0 && `cargos ${fmt(cargos.total)}`, draft.fechaLiberacion && `${liberacion === 'liberado' ? 'liberado' : 'libera'} ${fechaCorta(draft.fechaLiberacion)}`].filter(Boolean).join(' · ')
+    : 'venta directa';
   const resumenEnvio = [draft.metodoEnvio, draft.numeroSeguimiento].filter(Boolean).join(' · ') || 'sin especificar';
   const resumenNota = (draft.notaGeneral || '').trim() ? 'con nota' : 'sin nota';
 
@@ -1365,6 +1381,12 @@ export default function ModalPedidoDetalle({ isOpen, onClose, pedidoId, onEditOr
             <span>Costo total</span>
             <span>{fmt(costoTotal)}</span>
           </div>
+          {cargos.total > 0 && (
+            <div className="cost-line">
+              <span>Cargos de {draft.plataforma}</span>
+              <span>{fmt(cargos.total)}</span>
+            </div>
+          )}
 
           <div style={{ display: 'grid', gap: '10px', marginTop: '12px' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr)', gap: '10px' }}>
@@ -1487,6 +1509,63 @@ export default function ModalPedidoDetalle({ isOpen, onClose, pedidoId, onEditOr
             </div>
           </div>
         </div>
+        </TarjetaColapsable>
+                </>
+              )
+            },
+            {
+              id: 'plataforma',
+              titulo: 'Plataforma de venta',
+              nodo: (
+                <>
+        <TarjetaColapsable compacta conservar clave="pedido.plataforma" titulo="Plataforma de venta" resumen={resumenPlataforma}>
+          <div style={{ fontSize: '11px', color: 'var(--text3)', marginBottom: '8px' }}>
+            Si la venta se hizo por una plataforma, cargá lo que te cobra: baja la ganancia del pedido y del Resumen. La fecha de
+            liberación es el día en que te acredita el dinero.
+          </div>
+          <label className="fl" style={{ marginTop: 0 }}>Plataforma</label>
+          <select value={draft.plataforma || ''} onChange={(e) => handleFieldChange('plataforma', e.target.value)}>
+            <option value="">— Venta directa (sin plataforma) —</option>
+            {plataformas.map((n) => <option key={n} value={n}>{n}</option>)}
+            {draft.plataforma && !plataformas.includes(draft.plataforma) && <option value={draft.plataforma}>{draft.plataforma}</option>}
+          </select>
+          {draft.plataforma && (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginTop: '4px' }}>
+                <div>
+                  <label className="fl">Costo de venta ($)</label>
+                  <CampoMoneda type="number" min="0" step="0.01" value={draft.costoPlataforma || ''} placeholder="0" onChange={(e) => handleFieldChange('costoPlataforma', e.target.value)} />
+                </div>
+                <div>
+                  <label className="fl">Impuestos ($)</label>
+                  <CampoMoneda type="number" min="0" step="0.01" value={draft.impuestosPlataforma || ''} placeholder="0" onChange={(e) => handleFieldChange('impuestosPlataforma', e.target.value)} />
+                </div>
+                <div>
+                  <label className="fl">Envío a tu cargo ($)</label>
+                  <CampoMoneda type="number" min="0" step="0.01" value={draft.envioPlataforma || ''} placeholder="0" onChange={(e) => handleFieldChange('envioPlataforma', e.target.value)} />
+                </div>
+                <div>
+                  <label className="fl">Liberación del dinero</label>
+                  <input type="date" value={draft.fechaLiberacion || ''} onChange={(e) => handleFieldChange('fechaLiberacion', e.target.value)} />
+                </div>
+              </div>
+              <div className="cost-line" style={{ marginTop: '10px' }}>
+                <span>Total de cargos</span>
+                <span>{fmt(cargos.total)}</span>
+              </div>
+              <div className="cost-line strong">
+                <span>Ganancia después de costos y cargos</span>
+                <span style={{ color: ganancia >= 0 ? 'var(--accent)' : 'var(--danger)' }}>{fmt(ganancia)}</span>
+              </div>
+              {liberacion && (
+                <div style={{ fontSize: '12px', marginTop: '6px', color: liberacion === 'pendiente' ? 'var(--warn)' : 'var(--accent)' }}>
+                  {liberacion === 'pendiente'
+                    ? `El dinero se libera el ${draft.fechaLiberacion.split('-').reverse().join('/')}.`
+                    : `El dinero se liberó el ${draft.fechaLiberacion.split('-').reverse().join('/')}.`}
+                </div>
+              )}
+            </>
+          )}
         </TarjetaColapsable>
                 </>
               )

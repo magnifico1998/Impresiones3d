@@ -7,6 +7,13 @@
 
 export const NOVEDADES = [
   {
+    version: 27,
+    fecha: '2026-12-16',
+    items: [
+      { texto: 'Plataforma de venta en los pedidos: elegí por dónde vendiste (Mercado Libre, Tienda Nube y las que agregues en Configuración) y cargá lo que te cobra: costo de venta, impuestos, envío a tu cargo y el día en que te libera el dinero. La ganancia del pedido y la del Resumen ya descuentan esos cargos, y el Resumen muestra cuánta plata tenés retenida por liberar y cuándo te la acreditan.' }
+    ]
+  },
+  {
     version: 26,
     fecha: '2026-11-28',
     items: [

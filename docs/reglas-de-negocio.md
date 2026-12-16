@@ -7,7 +7,7 @@ indica dónde vive en el código, para poder verificarla.
 > Este documento se mantiene al día con el código. Si cambiás una regla,
 > actualizá la sección correspondiente en el mismo commit (ver `CLAUDE.md`).
 
-Última revisión: 2026-11-28 (archivos G-code compartidos entre productos).
+Última revisión: 2026-12-16 (plataformas de venta: cargos y liberación del dinero).
 
 ---
 
@@ -940,6 +940,30 @@ Código: `src/utils/stock.js`, `src/components/StockPage.jsx`, `src/catalogo/Vis
   "En verificación" como siempre.
 - El stock no se reserva al armar el carrito: se descuenta al importar. Dos compradores pueden pedir lo mismo a la vez;
   gana el que se importa primero y el otro queda con esa parte a pedido.
+
+## Plataformas de venta: cargos y liberación del dinero
+
+Código: `src/utils/plataformasVenta.js`, sección "Plataforma de venta" de `src/components/modals/ModalPedidoDetalle.jsx`,
+tarjeta "Plataformas de venta" de Configuración → Aplicación, sección "Plataformas de venta" de `ResumenPage.jsx`.
+
+- Cada pedido puede indicar la **plataforma** por la que se vendió (Mercado Libre, Tienda Nube, etc.; sin elegir =
+  venta directa, sin cargos). La lista es de la cuenta (`cfg.plataformasVenta`, editable; si nunca se tocó, la de
+  `PLATAFORMAS_POR_DEFECTO`). El pedido guarda el **nombre**, así que renombrar o borrar una plataforma de la lista no
+  cambia los pedidos viejos.
+- Los montos se cargan **a mano en cada pedido**, sin cálculo automático (comisiones, impuestos y envío dependen de cada
+  venta): `costoPlataforma` (costo de venta), `impuestosPlataforma`, `envioPlataforma` (costo de envío **a cargo del
+  vendedor**; no es el campo "Envío" que se le cobra al cliente) y `fechaLiberacion` (cuándo la plataforma acredita el
+  dinero). Vacío o negativo cuenta como cero.
+- **Ganancia:** la del pedido (detalle y lista) y la **Ganancia neta del Resumen** descuentan los cargos, además de los
+  costos de siempre. En el Resumen entran los cargos de los mismos pedidos que dan los costos (completados, listos o
+  enviados con precio, dentro del período). Las **ventas** no cambian: siguen siendo el precio neto.
+- **Liberación del dinero:** lo que la plataforma tiene que acreditar es el precio neto menos los cargos (el envío que
+  paga el cliente se considera de paso hacia el correo). Mientras `fechaLiberacion` sea posterior a hoy el pedido muestra
+  "libera dd/mm" y suma a **Por liberar** del Resumen (sección "Plataformas de venta": cargos del período, monto
+  retenido, próxima liberación y la lista, la más próxima primero). El día de la fecha ya se considera liberado. No
+  depende del período elegido. Los pedidos cancelados o en verificación no cuentan.
+- **Unir pedidos:** los cargos se suman, la plataforma es la del pedido que se conserva (o la del otro, si no tenía) y la
+  liberación es la fecha más tardía.
 
 ## Archivos compartidos entre productos
 

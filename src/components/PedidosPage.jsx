@@ -16,6 +16,7 @@ import { formatoNumero } from '../utils/numeros';
 import { esUnible, pedidosAbiertosDelCliente } from '../utils/unirPedidos';
 import { PestanasTienda } from './SelectorTienda';
 import BarraMoverTienda from './BarraMoverTienda';
+import { estadoLiberacion, fechaCorta, gananciaDePedido } from '../utils/plataformasVenta';
 
 export default function PedidosPage({ onOpenNewOrder, onOpenOrderDetail }) {
   const { pedidos, updatePedido } = usePedidos();
@@ -269,7 +270,9 @@ export default function PedidosPage({ onOpenNewOrder, onOpenOrderDetail }) {
     );
     const costoTotal = costoPiezas + costoIns;
 
-    const ganancia = (p.precioVenta || 0) ? precioNeto(p) - costoTotal : null;
+    // Con plataforma de venta, la ganancia también descuenta sus cargos (ver utils/plataformasVenta.js).
+    const ganancia = (p.precioVenta || 0) ? gananciaDePedido(p, costoTotal) : null;
+    const liberacion = estadoLiberacion(p, fechaLocalHoy());
 
     const totalUnidades = p.piezas.reduce((t, pz) => t + pz.cantidad, 0);
     const totalElaboradas = p.piezas.reduce(
@@ -353,6 +356,15 @@ export default function PedidosPage({ onOpenNewOrder, onOpenOrderDetail }) {
                   style={{ fontSize: '10px', flexShrink: 0, whiteSpace: 'nowrap', fontWeight: 700, color: alerta.color, background: `${alerta.color}26` }}
                 >
                   {alerta.texto}
+                </span>
+              )}
+              {liberacion && (
+                <span
+                  className={`badge ${liberacion === 'pendiente' ? 'badge-pending' : 'badge-ok'}`}
+                  title={`${p.plataforma}: el dinero ${liberacion === 'pendiente' ? 'se libera' : 'se liberó'} el ${p.fechaLiberacion.split('-').reverse().join('/')}`}
+                  style={{ fontSize: '10px', flexShrink: 0, whiteSpace: 'nowrap' }}
+                >
+                  {liberacion === 'pendiente' ? `libera ${fechaCorta(p.fechaLiberacion)}` : 'liberado'}
                 </span>
               )}
               {badgeFactura(p) && (

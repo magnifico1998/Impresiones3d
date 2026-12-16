@@ -116,7 +116,15 @@ export function unirPedidos(destino, origen, { fecha = new Date().toLocaleDateSt
     fechaAbonado,
     descuentoMonto: descuento,
     descuentoPct: 0,
-    unidos: [...(destino.unidos || []), origen.id]
+    unidos: [...(destino.unidos || []), origen.id],
+    // Plataforma de venta (utils/plataformasVenta.js): los cargos se suman y el dinero se libera cuando se libera el último.
+    ...(destino.plataforma || origen.plataforma ? {
+      plataforma: destino.plataforma || origen.plataforma,
+      costoPlataforma: aNumero(destino.costoPlataforma) + aNumero(origen.costoPlataforma),
+      impuestosPlataforma: aNumero(destino.impuestosPlataforma) + aNumero(origen.impuestosPlataforma),
+      envioPlataforma: aNumero(destino.envioPlataforma) + aNumero(origen.envioPlataforma),
+      fechaLiberacion: [destino.fechaLiberacion, origen.fechaLiberacion].filter(Boolean).sort().pop() || ''
+    } : {})
   };
   if (!(descuento > 0)) { unido.descuentoMonto = 0; }
 

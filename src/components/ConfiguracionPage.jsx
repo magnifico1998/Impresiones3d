@@ -6,6 +6,7 @@ import CampoMoneda from './CampoMoneda';
 
 import CampoNumero from './CampoNumero';
 import SeccionesPersonalizables from './SeccionesPersonalizables';
+import { plataformasDe } from '../utils/plataformasVenta';
 // La configuración se divide en dos pestañas: las herramientas de trabajo
 // del taller (materiales, impresoras, costos de la Calculadora) y cómo
 // funciona la app (apariencia, envíos, gastos en Resumen, capacidad).
@@ -523,6 +524,41 @@ export default function ConfiguracionPage() {
                   mantenimiento, electricidad y mano de obra) y la rentabilidad deja de restar
                   "Gastos compras", para no contar el mismo gasto dos veces.
                 </p>
+              </div>
+              </>
+            )
+          },
+          {
+            id: 'plataformas',
+            titulo: 'Plataformas de venta',
+            grupo: 'cols',
+            nodo: (
+              <>
+              <div className="card">
+                <div className="card-title">Plataformas de venta</div>
+                <div style={{ fontSize: '11px', color: 'var(--text3)', marginBottom: '8px', fontFamily: 'var(--mono)' }}>
+                  Las opciones que aparecen en "Plataforma de venta" de cada pedido, para cargar lo que te cobra (costo de venta, impuestos y envío) y cuándo te libera el dinero.
+                </div>
+                <div id="cfg-plataformas">
+                  {plataformasDe(cfg).map((nombre, i) => (
+                    <div key={i} className="cfg-row" style={{ gridTemplateColumns: '1fr auto', gap: '6px', alignItems: 'center' }}>
+                      <input
+                        type="text"
+                        value={nombre}
+                        placeholder="Nombre de la plataforma"
+                        onChange={(e) => setCfg((prev) => ({ ...prev, plataformasVenta: plataformasDe(prev).map((n, j) => (j === i ? e.target.value : n)) }))}
+                      />
+                      <button className="btn btn-danger btn-sm" onClick={() => setCfg((prev) => ({ ...prev, plataformasVenta: plataformasDe(prev).filter((_, j) => j !== i) }))}>✕</button>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  className="btn btn-sm"
+                  style={{ marginTop: '10px', width: '100%' }}
+                  onClick={() => setCfg((prev) => ({ ...prev, plataformasVenta: [...plataformasDe(prev), 'Nueva plataforma'] }))}
+                >
+                  + Agregar
+                </button>
               </div>
               </>
             )

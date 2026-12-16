@@ -114,3 +114,21 @@ describe('unir dos pedidos', () => {
     expect(JSON.stringify([a, b])).toBe(antes);
   });
 });
+
+describe('Unir pedidos con plataforma de venta', () => {
+  const base = (id, extra) => ({ id, cliente: 'Ana', estado: 'pendiente', piezas: [], precioVenta: 1000, ...extra });
+
+  it('suma los cargos y espera a la liberación más tardía', () => {
+    const { destino } = unirPedidos(
+      base(1, { plataforma: 'Mercado Libre', costoPlataforma: 100, impuestosPlataforma: '50', envioPlataforma: 0, fechaLiberacion: '2026-12-10' }),
+      base(2, { plataforma: 'Mercado Libre', costoPlataforma: 40, fechaLiberacion: '2026-12-20' })
+    );
+    expect(destino).toMatchObject({ plataforma: 'Mercado Libre', costoPlataforma: 140, impuestosPlataforma: 50, envioPlataforma: 0, fechaLiberacion: '2026-12-20' });
+  });
+
+  it('un pedido sin plataforma no suma campos nuevos', () => {
+    const { destino } = unirPedidos(base(1), base(2));
+    expect(destino).not.toHaveProperty('plataforma');
+    expect(destino).not.toHaveProperty('costoPlataforma');
+  });
+});
