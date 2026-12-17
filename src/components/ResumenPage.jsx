@@ -571,10 +571,24 @@ export default function ResumenPage() {
     });
   }, [completados]);
 
-  // Sorted purchases
+  // Lo que cobran las plataformas queda registrado como gasto, una fila por concepto de cada pedido (los mismos
+  // pedidos que dan los costos del período). Se ve en la lista de gastos, junto a las compras.
+  const gastosPlataforma = useMemo(() => completados.flatMap((p) => {
+    const cargos = cargosDePedido(p);
+    const pedido = `pedido #${String(p.id).padStart(4, '0')} · ${p.cliente || 'Sin nombre'}`;
+    return [['Costo de venta', cargos.venta], ['Impuestos', cargos.impuestos], ['Envío a cargo', cargos.envio]]
+      .filter(([, monto]) => monto > 0)
+      .map(([concepto, monto]) => ({
+        id: `plat-${p.id}-${concepto}`, fecha: getFechaVenta(p) || '', desc: `${concepto} · ${pedido}`,
+        cat: 'Plataforma', proveedor: p.plataforma || '', total: monto
+      }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [completados]);
+
+  // Sorted purchases and platform charges (todo lo que se gastó en el período)
   const sortedCompras = useMemo(() => {
-    return [...comprasPeriodo].sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
-  }, [comprasPeriodo]);
+    return [...comprasPeriodo, ...gastosPlataforma].sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  }, [comprasPeriodo, gastosPlataforma]);
 
   const catBadgeClass = (cat) =>
     ({
@@ -582,6 +596,7 @@ export default function ResumenPage() {
       Equipos: 'badge-progress',
       Accesorios: 'badge-listo',
       Impuestos: 'badge-done',
+      Plataforma: 'badge-progress',
       Otros: 'badge-cancelled'
     }[cat] || '');
 
@@ -720,17 +735,17 @@ export default function ResumenPage() {
         <div className="metric-card-modern danger-top">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              Compras/Insumos
+              Gastos
             </span>
             <div className="metric-icon-wrap" style={{ background: 'var(--dangerDim)', color: 'var(--danger)' }}>
               📦
             </div>
           </div>
           <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--danger)', fontFamily: 'var(--display)', marginTop: '2px' }}>
-            {fmt(gastos)}
+            {fmt(gastos + totalCargos)}
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text3)', marginTop: '4px' }}>
-            Filamentos y repuestos
+            {totalCargos > 0 ? `Compras ${fmt(gastos)} · plataformas ${fmt(totalCargos)}` : 'Filamentos y repuestos'}
           </div>
         </div>
 
@@ -950,12 +965,12 @@ export default function ResumenPage() {
     },
     {
       id: 'compras',
-      titulo: 'Compras del período',
+      titulo: 'Compras y gastos del período',
       nodo: (
 <div className="card">
-        <div className="card-title">Compras del período</div>
+        <div className="card-title">Compras y gastos del período</div>
         {!sortedCompras.length ? (
-          <div className="empty">Sin compras en el período.</div>
+          <div className="empty">Sin compras ni gastos en el período.</div>
         ) : (
           <div className="res-tabla-wrap">
             <table className="data-table" style={{ width: '100%' }}>
@@ -1003,7 +1018,7 @@ export default function ResumenPage() {
       <PestanasTienda />
       {comprasSeparadas && (
         <div className="page-sub" style={{ marginTop: '-6px' }}>
-          Las compras son de toda la cuenta: acá no se descuentan. Mirá la pestaña "Todas" para la rentabilidad completa.
+          Las compras son de toda la cuenta: acá sólo se descuentan los cargos de plataformas de esta tienda. Mirá la pestaña "Todas" para la rentabilidad completa.
         </div>
       )}
         </>

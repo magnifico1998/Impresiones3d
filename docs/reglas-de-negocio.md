@@ -811,7 +811,7 @@ Código: `src/utils/tiendas.js` (reglas puras), `src/context/AppContext.jsx` (pe
   no hay "Todas": se administra el catálogo de una tienda a la vez). La elección es una sola para toda la app y se
   recuerda en el navegador.
 - **Resumen por tienda:** las ventas y los pedidos salen de la tienda elegida. Las **compras no se reparten** (son de
-  la cuenta), por eso sólo se descuentan en "Todas": en la pestaña de una tienda "Gastos compras" queda en cero y se
+  la cuenta), por eso sólo se descuentan en "Todas": en la pestaña de una tienda las compras quedan en cero (los cargos de plataformas de esa tienda sí se descuentan) y se
   avisa en pantalla. El totalizador de monotributo es de la cuenta (un solo CUIT).
 - **Catálogo web:** la tienda principal sigue en `catalogoTiendas/{uid}`; la segunda en `catalogoTiendas/{uid}_t2`
   (link `/catalogo/{uid}_t2`; cada tienda puede reservar su nombre corto `/{nombre}`, que apunta a su catálogo). Cada catálogo
@@ -955,8 +955,12 @@ tarjeta "Plataformas de venta" de Configuración → Aplicación, sección "Plat
   vendedor**; no es el campo "Envío" que se le cobra al cliente) y `fechaLiberacion` (cuándo la plataforma acredita el
   dinero). Vacío o negativo cuenta como cero.
 - **Ganancia:** la del pedido (detalle y lista) y la **Ganancia neta del Resumen** descuentan los cargos, además de los
-  costos de siempre. En el Resumen entran los cargos de los mismos pedidos que dan los costos (completados, listos o
-  enviados con precio, dentro del período). Las **ventas** no cambian: siguen siendo el precio neto.
+  costos de siempre. Las **ventas** no cambian: siguen siendo el precio neto.
+- **Son gastos del Resumen:** los cargos de los mismos pedidos que dan los costos (completados, listos o enviados con
+  precio, dentro del período) se **suman a "Gastos"** (que muestra "compras + plataformas") y quedan registrados en la
+  lista "Compras y gastos del período", una fila por concepto de cada pedido (costo de venta, impuestos, envío a
+  cargo) con categoría "Plataforma", junto a las compras y ordenadas por fecha. No se descuentan dos veces: la ganancia
+  resta los cargos una sola vez, aunque "Calcular gastos con el costo completo del producto" deje de restar las compras.
 - **Liberación del dinero:** lo que la plataforma tiene que acreditar es el precio neto menos los cargos (el envío que
   paga el cliente se considera de paso hacia el correo). Mientras `fechaLiberacion` sea posterior a hoy el pedido muestra
   "libera dd/mm" y suma a **Por liberar** del Resumen (sección "Plataformas de venta": cargos del período, monto
