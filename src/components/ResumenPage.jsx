@@ -10,6 +10,7 @@ import { movimientosVenta, pendienteDePedido } from '../utils/finanzasPedido';
 import { useFiltroPeriodo } from '../hooks/useFiltroPeriodo';
 import { formatoNumero } from '../utils/numeros';
 import SeccionesPersonalizables from './SeccionesPersonalizables';
+import TarjetaColapsable from './TarjetaColapsable';
 import { PestanasTienda } from './SelectorTienda';
 import { VISTA_TODAS } from '../utils/tiendas';
 import { cargosDePedido, fechaCorta, montoALiberar, pendientesDeLiberar } from '../utils/plataformasVenta';
@@ -571,24 +572,23 @@ export default function ResumenPage() {
     });
   }, [completados]);
 
-  // Lo que cobran las plataformas queda registrado como gasto, una fila por concepto de cada pedido (los mismos
-  // pedidos que dan los costos del período). Se ve en la lista de gastos, junto a las compras.
+  // Lo que cobran las plataformas es un costo de producción (intangible): queda registrado una fila por concepto de
+  // cada pedido (los mismos pedidos que dan los costos del período), en la sección "Plataformas de venta".
   const gastosPlataforma = useMemo(() => completados.flatMap((p) => {
     const cargos = cargosDePedido(p);
     const pedido = `pedido #${String(p.id).padStart(4, '0')} · ${p.cliente || 'Sin nombre'}`;
     return [['Costo de venta', cargos.venta], ['Impuestos', cargos.impuestos], ['Envío a cargo', cargos.envio]]
       .filter(([, monto]) => monto > 0)
       .map(([concepto, monto]) => ({
-        id: `plat-${p.id}-${concepto}`, fecha: getFechaVenta(p) || '', desc: `${concepto} · ${pedido}`,
-        cat: 'Plataforma', proveedor: p.plataforma || '', total: monto
+        id: `plat-${p.id}-${concepto}`, fecha: getFechaVenta(p) || '', concepto, pedido, plataforma: p.plataforma || '', total: monto
       }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [completados]);
+  }).sort((a, b) => b.fecha.localeCompare(a.fecha)), [completados]);
 
-  // Sorted purchases and platform charges (todo lo que se gastó en el período)
+  // Sorted purchases
   const sortedCompras = useMemo(() => {
-    return [...comprasPeriodo, ...gastosPlataforma].sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
-  }, [comprasPeriodo, gastosPlataforma]);
+    return [...comprasPeriodo].sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  }, [comprasPeriodo]);
 
   const catBadgeClass = (cat) =>
     ({
@@ -596,7 +596,6 @@ export default function ResumenPage() {
       Equipos: 'badge-progress',
       Accesorios: 'badge-listo',
       Impuestos: 'badge-done',
-      Plataforma: 'badge-progress',
       Otros: 'badge-cancelled'
     }[cat] || '');
 
@@ -706,10 +705,10 @@ export default function ResumenPage() {
             </div>
           </div>
           <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text)', fontFamily: 'var(--display)', marginTop: '2px' }}>
-            {fmt(totalCostos)}
+            {fmt(totalCostos + totalCargos)}
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text3)', marginTop: '4px' }}>
-            Mano obra / energía
+            {totalCargos > 0 ? `Prod. ${fmt(totalCostos)} · plataformas ${fmt(totalCargos)}` : 'Mano obra / energía'}
           </div>
         </div>
 
@@ -735,17 +734,17 @@ export default function ResumenPage() {
         <div className="metric-card-modern danger-top">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              Gastos
+              Compras/Insumos
             </span>
             <div className="metric-icon-wrap" style={{ background: 'var(--dangerDim)', color: 'var(--danger)' }}>
               📦
             </div>
           </div>
           <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--danger)', fontFamily: 'var(--display)', marginTop: '2px' }}>
-            {fmt(gastos + totalCargos)}
+            {fmt(gastos)}
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text3)', marginTop: '4px' }}>
-            {totalCargos > 0 ? `Compras ${fmt(gastos)} · plataformas ${fmt(totalCargos)}` : 'Filamentos y repuestos'}
+            Filamentos y repuestos
           </div>
         </div>
 
@@ -816,28 +815,69 @@ export default function ResumenPage() {
           </div>
         </div>
         {pendientesLiberacion.length > 0 && (
-          <div className="res-tabla-wrap">
-            <table className="data-table" style={{ width: '100%' }}>
-              <thead>
-                <tr>
-                  <th>Libera</th>
-                  <th>Plataforma</th>
-                  <th>Cliente</th>
-                  <th style={{ textAlign: 'right' }}>A recibir</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pendientesLiberacion.map((p) => (
-                  <tr key={p.id}>
-                    <td style={{ fontFamily: 'var(--mono)', whiteSpace: 'nowrap' }}>{p.fechaLiberacion.split('-').reverse().join('/')}</td>
-                    <td>{p.plataforma}</td>
-                    <td style={{ fontWeight: 500 }}>{p.cliente}</td>
-                    <td style={{ fontFamily: 'var(--mono)', textAlign: 'right', color: 'var(--accent)', fontWeight: 600 }}>{fmt(montoALiberar(p))}</td>
+          <TarjetaColapsable
+            compacta
+            abiertaInicial
+            clave="resumen.liberaciones"
+            titulo="Dinero retenido por liberar"
+            resumen={`${pendientesLiberacion.length} pedido${pendientesLiberacion.length === 1 ? '' : 's'} · ${fmt(totalPorLiberar)}`}
+          >
+            <div className="res-tabla-wrap">
+              <table className="data-table" style={{ width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th>Libera</th>
+                    <th>Plataforma</th>
+                    <th>Cliente</th>
+                    <th style={{ textAlign: 'right' }}>A recibir</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {pendientesLiberacion.map((p) => (
+                    <tr key={p.id}>
+                      <td style={{ fontFamily: 'var(--mono)', whiteSpace: 'nowrap' }}>{p.fechaLiberacion.split('-').reverse().join('/')}</td>
+                      <td>{p.plataforma}</td>
+                      <td style={{ fontWeight: 500 }}>{p.cliente}</td>
+                      <td style={{ fontFamily: 'var(--mono)', textAlign: 'right', color: 'var(--accent)', fontWeight: 600 }}>{fmt(montoALiberar(p))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </TarjetaColapsable>
+        )}
+        {gastosPlataforma.length > 0 && (
+          <TarjetaColapsable
+            compacta
+            clave="resumen.cargosPlataformas"
+            titulo="Cargos del período"
+            resumen={`${gastosPlataforma.length} concepto${gastosPlataforma.length === 1 ? '' : 's'} · suman a Costos Prod.`}
+          >
+            <div className="res-tabla-wrap">
+              <table className="data-table" style={{ width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Concepto</th>
+                    <th>Plataforma</th>
+                    <th>Pedido</th>
+                    <th style={{ textAlign: 'right' }}>Monto</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {gastosPlataforma.map((g) => (
+                    <tr key={g.id}>
+                      <td style={{ fontFamily: 'var(--mono)', color: 'var(--text3)', whiteSpace: 'nowrap' }}>{g.fecha || '—'}</td>
+                      <td>{g.concepto}</td>
+                      <td>{g.plataforma || '—'}</td>
+                      <td style={{ color: 'var(--text2)' }}>{g.pedido}</td>
+                      <td style={{ fontFamily: 'var(--mono)', textAlign: 'right', color: 'var(--danger)' }}>{fmt(g.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </TarjetaColapsable>
         )}
       </div>
       )
@@ -965,12 +1005,12 @@ export default function ResumenPage() {
     },
     {
       id: 'compras',
-      titulo: 'Compras y gastos del período',
+      titulo: 'Compras del período',
       nodo: (
 <div className="card">
-        <div className="card-title">Compras y gastos del período</div>
+        <div className="card-title">Compras del período</div>
         {!sortedCompras.length ? (
-          <div className="empty">Sin compras ni gastos en el período.</div>
+          <div className="empty">Sin compras en el período.</div>
         ) : (
           <div className="res-tabla-wrap">
             <table className="data-table" style={{ width: '100%' }}>
