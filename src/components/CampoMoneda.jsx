@@ -1,6 +1,6 @@
 import React, { forwardRef, useState } from 'react';
 import { useConfig } from '../context/contextos';
-import { completarVacio } from '../utils/campoNumerico';
+import { completarVacio, pegarNumero } from '../utils/campoNumerico';
 
 // Campo numérico de plata que se ve formateado cuando no se está editando
 // ($ 15.000) y vuelve a ser un campo numérico común mientras se escribe en él.
@@ -37,6 +37,7 @@ const CampoMoneda = forwardRef(function CampoMoneda({ value, sinSimbolo = false,
       inputMode="decimal"
       value={enfocado ? (borrador ?? (vacio ? '' : value)) : texto}
       onChange={(e) => { setBorrador(e.target.value); onChange?.(e); }}
+      onPaste={pegarNumero}
       onFocus={(e) => { setEnfocado(true); onFocus?.(e); }}
       onBlur={(e) => {
         if (e.target.value === '' && !permitirVacio) completarVacio(e.target, resto.min);

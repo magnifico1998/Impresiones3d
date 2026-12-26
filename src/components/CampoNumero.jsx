@@ -1,5 +1,5 @@
 import React, { forwardRef, useState } from 'react';
-import { completarVacio } from '../utils/campoNumerico';
+import { completarVacio, pegarNumero } from '../utils/campoNumerico';
 
 // Reemplaza a <input type="number">: se puede borrar todo el número para escribir otro (con o sin flechitas del
 // navegador) y, al salir con el campo vacío, se completa con el mínimo (si es mayor a 0) o con 0, para que nunca
@@ -17,6 +17,7 @@ const CampoNumero = forwardRef(function CampoNumero({ value, onChange, onBlur, p
       type="number"
       value={borrador ?? delPadre}
       onChange={(e) => { setBorrador(e.target.value); onChange?.(e); }}
+      onPaste={pegarNumero}
       onBlur={(e) => {
         if (e.target.value === '' && !permitirVacio) completarVacio(e.target, resto.min);
         setBorrador(null);

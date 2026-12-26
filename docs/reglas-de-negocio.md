@@ -7,7 +7,7 @@ indica dónde vive en el código, para poder verificarla.
 > Este documento se mantiene al día con el código. Si cambiás una regla,
 > actualizá la sección correspondiente en el mismo commit (ver `CLAUDE.md`).
 
-Última revisión: 2026-12-26 (fabricar para stock y usar el stock en los pedidos).
+Última revisión: 2026-12-26 (pegar montos con formato 5.496,47 en los campos numéricos).
 
 ---
 
@@ -1044,6 +1044,7 @@ Código: `src/utils/archivosCompartidos.js`, `src/utils/archivosGcode.js`, `src/
 - Todos los campos de cantidad y monto de la app usan `CampoNumero` (o `CampoMoneda`, para plata con formato) en vez de un `<input type="number">` común. Mientras se escribe, **se puede borrar todo el número** y escribir otro (las flechitas del navegador siguen funcionando); antes, los formularios que guardan 0 o 1 cuando el campo queda vacío volvían a mostrar ese valor al instante y siempre quedaba un dígito.
 - Al **salir del campo vacío**, se completa con el `min` del campo si es mayor a 0 (una cantidad con mínimo 1 queda en 1) y, si no, con **0**, así que nunca hay una cantidad o un monto vacío o `null` (`valorAlDejarVacio` en `utils/campoNumerico.js`). El `onChange` del formulario se entera como si se hubiera escrito a mano.
 - Excepción deliberada, con `permitirVacio`: el campo donde vacío **significa** algo, como el stock mínimo por defecto del inventario (vacío = sin mínimo). Los campos de administración (límites de planes, cupos y descuentos de códigos promocionales y de revendedores, donde vacío es "sin límite" o "sin descuento") siguen siendo campos comunes.
+- **Pegar un monto** (`numeroPegado` en `utils/campoNumerico.js`): los dos campos interpretan lo pegado antes de que el navegador lo toque, porque un campo numérico no entiende "5.496,47". Con punto y coma, el de más a la derecha es el decimal; con una sola coma, es decimal ("12,5"); con puntos solos, varios son miles y uno solo con tres dígitos detrás ("1.500") también, salvo que empiece con 0 ("0.125"); el símbolo de moneda y los espacios se ignoran. Un "1,500" con una sola coma se toma como 1,5, como se escribe acá.
 - Al sumar un campo numérico nuevo, usá `CampoNumero` o `CampoMoneda` y no un `<input type="number">`. (`src/components/CampoNumero.jsx`, `src/components/CampoMoneda.jsx`, `pruebas/campo-numerico.test.js`.)
 
 ## Paleta personalizada de colores
