@@ -7,7 +7,7 @@ indica dónde vive en el código, para poder verificarla.
 > Este documento se mantiene al día con el código. Si cambiás una regla,
 > actualizá la sección correspondiente en el mismo commit (ver `CLAUDE.md`).
 
-Última revisión: 2026-12-26 (pegar montos con formato 5.496,47 en los campos numéricos).
+Última revisión: 2026-12-26 (el descuento de inventario sólo ofrece artículos con stock).
 
 ---
 
@@ -600,7 +600,9 @@ Se guardan en `users/{uid}/presupuestos`. Código:
   piezas nuevas los guardan al crearse) o, en pedidos anteriores, del producto
   de la Biblioteca con el mismo nombre. Para cada fila se sugiere el rollo del
   inventario con ese color (y tipo, si se conoce), el de más stock; los
-  insumos del pedido se buscan por nombre. Todo es editable, y las filas que
+  insumos del pedido se buscan por nombre. **Sólo se ofrecen los artículos con
+  stock mayor a 0**: lo agotado o en negativo no aparece en la lista ni se
+  sugiere. Todo es editable, y las filas que
   salen del mismo rollo se descuentan en un solo movimiento.
 - Un pedido se descuenta **una sola vez**: los consumos quedan vinculados al
   pedido (`pedidoId`), y para volver a descontarlo hay que deshacer primero.
@@ -608,8 +610,9 @@ Se guardan en `users/{uid}/presupuestos`. Código:
   descontar"**: pide confirmación y deja un movimiento `sinDescuento` (sin
   artículo ni cantidad) que marca el pedido como resuelto, así no se vuelve a
   proponer. En el detalle se ve "sin descuento" y se puede deshacer.
-  Se puede descontar aunque no alcance el stock (queda en negativo, para
-  corregir con un ajuste).
+  Se puede descontar aunque no alcance el stock del artículo elegido (queda en
+  negativo, para corregir con un ajuste); lo que no se puede es elegir uno que
+  ya está en cero.
 
 - **Stock mínimo:** hay un **mínimo por defecto** en Configuración →
   Aplicación → Inventario (`cfg.inventarioMinimoDefault`: `g` para

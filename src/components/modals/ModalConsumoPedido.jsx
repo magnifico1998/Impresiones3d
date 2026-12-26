@@ -30,15 +30,17 @@ export default function ModalConsumoPedido({ pedido, onClose, produccion = null 
   const capaModal = useCapaModal({ onClose, activo: true, bloqueado: guardando });
 
   const inventario = useMemo(() => armarInventario(compras, movimientos), [compras, movimientos]);
-  const filamentos = inventario.filter((a) => a.filamento);
-  const otros = inventario.filter((a) => !a.filamento && a.cat !== 'Equipos');
+  // Sólo se ofrece lo que tiene stock (lo agotado o en negativo no aparece, ni se sugiere).
+  const disponibles = inventario.filter((a) => a.stock > 0);
+  const filamentos = disponibles.filter((a) => a.filamento);
+  const otros = disponibles.filter((a) => !a.filamento && a.cat !== 'Equipos');
 
   // Estimación inicial (una sola vez al abrir: después manda lo que se edite).
   const [filas, setFilas] = useState(() => {
     const { lineas, insumos } = estimarConsumoPedido(pedido, biblioteca, cfg);
     return {
-      filamento: lineas.map((l) => ({ ...l, cantidad: l.gramos ? String(l.gramos) : '', articulo: sugerirFilamento(l, inventario) })),
-      insumos: insumos.map((i) => ({ ...i, cantidad: String(i.cantidad), articulo: sugerirInsumo(i, inventario) }))
+      filamento: lineas.map((l) => ({ ...l, cantidad: l.gramos ? String(l.gramos) : '', articulo: sugerirFilamento(l, disponibles) })),
+      insumos: insumos.map((i) => ({ ...i, cantidad: String(i.cantidad), articulo: sugerirInsumo(i, disponibles) }))
     };
   });
 
@@ -196,7 +198,9 @@ export default function ModalConsumoPedido({ pedido, onClose, produccion = null 
         )}
         {filamentos.length === 0 && filas.filamento.length > 0 && (
           <div style={{ fontSize: '12px', color: 'var(--warn)', marginTop: '6px' }}>
-            Todavía no hay filamento en el inventario: cargá una compra de filamento para poder descontarlo.
+            {inventario.some((a) => a.filamento)
+              ? 'No queda filamento con stock en el inventario: cargá una compra o ajustá el stock para poder descontarlo.'
+              : 'Todavía no hay filamento en el inventario: cargá una compra de filamento para poder descontarlo.'}
           </div>
         )}
 
