@@ -7,6 +7,14 @@
 
 export const NOVEDADES = [
   {
+    version: 28,
+    fecha: '2026-12-26',
+    items: [
+      { texto: 'Fabricar para stock: en Productos en stock, el botón "Fabricar" suma las unidades que hiciste (por color) y, con el inventario prendido, descuenta de tus rollos e insumos lo que gastaste, con el mismo paso que al completar un pedido.' },
+      { texto: 'Usar el stock en los pedidos: al armar un pedido desde la Biblioteca podés tomar del stock lo que haya de cada color, y en el detalle del pedido cada pieza con stock tiene "Usar stock". Esas unidades salen del stock, quedan hechas en el pedido y no vuelven a descontar insumos.' }
+    ]
+  },
+  {
     version: 27,
     fecha: '2026-12-16',
     items: [

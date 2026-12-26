@@ -7,7 +7,7 @@ indica dónde vive en el código, para poder verificarla.
 > Este documento se mantiene al día con el código. Si cambiás una regla,
 > actualizá la sección correspondiente en el mismo commit (ver `CLAUDE.md`).
 
-Última revisión: 2026-12-16 (plataformas de venta: cargos y liberación del dinero).
+Última revisión: 2026-12-26 (fabricar para stock y usar el stock en los pedidos).
 
 ---
 
@@ -940,6 +940,34 @@ Código: `src/utils/stock.js`, `src/components/StockPage.jsx`, `src/catalogo/Vis
   "En verificación" como siempre.
 - El stock no se reserva al armar el carrito: se descuenta al importar. Dos compradores pueden pedir lo mismo a la vez;
   gana el que se importa primero y el otro queda con esa parte a pedido.
+
+## Fabricar para stock y usar el stock en los pedidos
+
+Código: `src/utils/usoStock.js`, `src/components/modals/ModalFabricarStock.jsx`, `ModalUsarStock.jsx`,
+`ModalConsumoPedido.jsx` (con `produccion`), `StockPage.jsx`, `ModalArmarPedido.jsx`, `ModalPedidoDetalle.jsx`.
+
+- **Fabricar para stock** (Productos en stock → **Fabricar**, para los productos que se imprimen; los productos sin
+  impresión se cargan con "Editar stock"): se elige cuántas unidades de cada color se fabricaron (mismas reglas de color
+  que el stock a mano: con colores en la cuenta, cada línea lleva el suyo). Con el **inventario prendido**
+  (`cfg.inventarioHabilitado`) sigue el mismo paso que al completar un pedido: se estiman los gramos del producto por
+  color (con desperdicio y multicolor), se elige de qué rollos e insumos sale cada cosa y, **al confirmar el descuento**,
+  se registran los consumos y se suman las unidades al stock. Los consumos quedan en el historial del inventario como
+  "Consumo" con la nota "Fabricación para stock · N u. de X" y sin pedido (`produccion: true`, `productoId`). Si no se
+  elige ningún rollo, las unidades se suman igual al stock sin descontar nada. **Sin inventario prendido**, se suman
+  directo. "Ahora no" cancela y no suma nada. Borrar un consumo desde el inventario devuelve el filamento, pero **no**
+  saca las unidades del stock (eso se corrige con "Editar stock").
+- **Usar stock en un pedido:** al **armar un pedido desde la Biblioteca**, cada producto con stock muestra "Tomar del
+  stock" (apagado de entrada): toma lo que haya de **cada color elegido** en las versiones, hasta la cantidad pedida. En el
+  **detalle del pedido**, cada pieza cuyo producto tiene stock de los colores de sus versiones y todavía le faltan unidades
+  por hacer muestra **📦 Usar stock** (no en pedidos cancelados, completados o enviados): se elige cuántas tomar por versión.
+  Las unidades tomadas **salen del stock del producto** (primero se baja el stock; si eso falla, el pedido no se toca),
+  quedan **hechas** en la versión (`deStock` y `realizados`) y el pedido se guarda **enseguida**, sin esperar a "Guardar
+  cambios". Un pedido nuevo con unidades de stock nace "en progreso", o "listo p/ entregar" si todo salió de stock. No
+  hay reserva de stock ni se deshace desde el pedido (se corrige con "Editar stock").
+- **Sin doble descuento:** las unidades de stock **no vuelven a descontar insumos** al completar o enviar el pedido (el
+  estimado de consumo usa cantidad − `deStock`; un pedido hecho sólo con stock no propone el descuento). Vale también para
+  las solicitudes de la tienda del catálogo (que ahora guardan `deStock` por versión). Lo que se cargó a mano con
+  "Editar stock" sin pasar por "Fabricar" tampoco descuenta al venderse: si hace falta, se ajusta en el inventario.
 
 ## Plataformas de venta: cargos y liberación del dinero
 

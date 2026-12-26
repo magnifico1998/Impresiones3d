@@ -123,6 +123,8 @@ export function crearAccionesCatalogo(ctx) {
         color: v.color || '',
         colorSecundario: v.colorSecundario || '',
         comentario: v.comentario || '',
+        // Lo que sale de stock ya está hecho y no vuelve a descontar insumos (ver utils/usoStock.js).
+        deStock: Math.min(Math.max(0, Math.floor(Number(v.deStock) || 0)), Math.max(0, Math.floor(Number(v.cantidad) || 0))),
         realizados: Math.min(Math.max(0, Math.floor(Number(v.deStock) || 0)), Math.max(0, Math.floor(Number(v.cantidad) || 0)))
       }))
     };

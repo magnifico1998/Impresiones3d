@@ -24,6 +24,9 @@ import CampoNumero from '../CampoNumero';
 import SeccionesPersonalizables from '../SeccionesPersonalizables';
 import { tiendaDe } from '../../utils/tiendas';
 import { cargosDePedido, estadoLiberacion, fechaCorta, plataformasDe } from '../../utils/plataformasVenta';
+import ModalUsarStock from './ModalUsarStock';
+import { deStockDeTomas, opcionesDeToma, tomarDeStockEnPieza } from '../../utils/usoStock';
+import { descontarStock } from '../../utils/stock';
 // deshacerAgregado: { pedidoId, antes } cuando se llega a este pedido recién después de
 // agregarle productos (desde la Biblioteca o la Calculadora): "antes" es el pedido tal
 // como estaba. Cerrar sin guardar (Cerrar, ✕, Esc) quita lo agregado; "Guardar cambios"
@@ -34,7 +37,7 @@ export default function ModalPedidoDetalle({ isOpen, onClose, pedidoId, onEditOr
   const { cfg, empresaDe, fmt } = useConfig();
   const { clientesTodos: clientes } = useClientes();
   const { showToast } = useUi();
-  const { bibliotecaTodos: biblioteca } = useBiblioteca();
+  const { bibliotecaTodos: biblioteca, updateProducto } = useBiblioteca();
   const { cuentaId, suscripcion, isAdmin } = useCuenta();
 
   const [draft, setDraft] = useState(null);
@@ -69,6 +72,7 @@ export default function ModalPedidoDetalle({ isOpen, onClose, pedidoId, onEditOr
   const [fichasGcode, setFichasGcode] = useState([]);
   const [piezaEnvio, setPiezaEnvio] = useState(null); // { pieza, producto, archivos }
   const [unirAbierto, setUnirAbierto] = useState(false); // unir otro pedido abierto en este
+  const [piezaStock, setPiezaStock] = useState(null); // { pieza, producto }: tomar unidades del stock de un producto
   const [productoNotas, setProductoNotas] = useState(null); // producto de la Biblioteca cuyas notas se están viendo
   useEffect(() => (isOpen && cuentaId ? escucharArchivosGcode(cuentaId, setFichasGcode) : undefined), [isOpen, cuentaId]);
   const soloLecturaEnvio = ['lectura', 'suspendida'].includes(suscripcion?.estado) && !isAdmin;
@@ -420,6 +424,28 @@ export default function ModalPedidoDetalle({ isOpen, onClose, pedidoId, onEditOr
       }
       return { ...prev, piezas, estado: nextEstado };
     });
+  };
+
+  // Toma unidades del stock del producto para una pieza (ver utils/usoStock.js). Se guarda ENSEGUIDA, sin esperar a
+  // "Guardar cambios": el stock del producto baja ya, y el pedido tiene que reflejarlo aunque se cierre sin guardar.
+  // Primero baja el stock: si eso falla, el pedido no se toca.
+  const aplicarStock = async (pz, producto, tomas) => {
+    try {
+      await updateProducto(producto.id, (p) => ({ ...p, stock: descontarStock(p.stock, deStockDeTomas(pz, tomas)) }));
+    } catch {
+      return; // updateProducto ya avisó del error de guardado
+    }
+    setDraft((prev) => {
+      const piezas = prev.piezas.map((x) => (x.id === pz.id ? tomarDeStockEnPieza(x, tomas) : x));
+      return { ...prev, piezas, estado: getNextPedidoEstado(prev.estado, piezas) };
+    });
+    updatePedido(draft.id, (guardado) => {
+      const piezas = (guardado.piezas || []).map((x) => (x.id === pz.id ? tomarDeStockEnPieza(x, tomas) : x));
+      return { ...guardado, piezas, estado: getNextPedidoEstado(guardado.estado, piezas) };
+    });
+    setPiezaStock(null);
+    const total = tomas.reduce((s, t) => s + t.unidades, 0);
+    showToast(`✓ Se tomaron ${total} unidad${total === 1 ? '' : 'es'} del stock para "${pz.nombre}".`);
   };
 
   const handleDeleteVersion = (piezaId, verId) => {
@@ -1068,6 +1094,10 @@ export default function ModalPedidoDetalle({ isOpen, onClose, pedidoId, onEditOr
                 const productoPz = productoDePieza(pz, biblioteca);
                 const archivosPz = productoPz ? archivosListosDe(productoPz.id, fichasGcode) : [];
                 const enviadosPz = archivosPz.filter(a => (pz.gcodeEnvios || []).some(m => m.archivoId === a.id)).length;
+                // Unidades de este producto que hay en stock y todavía faltan hacer en el pedido.
+                const tomablesPz = productoPz && !['cancelado', 'completado', 'enviado'].includes(draft.estado)
+                  ? opcionesDeToma(productoPz.stock, pz).reduce((s, o) => s + o.propuesta, 0)
+                  : 0;
                 const precioVentaUnit = pz.precioVenta !== undefined ? pz.precioVenta : (pz.precioEstimado || 0);
                 const ventaSubtotal = precioVentaUnit * pz.cantidad;
 
@@ -1108,6 +1138,15 @@ export default function ModalPedidoDetalle({ isOpen, onClose, pedidoId, onEditOr
                         {String(productoPz?.notasInternas || '').trim() && (
                           <button className="btn btn-sm" title="Ver las notas internas de este producto (filamento, detalles de la impresión…)" onClick={() => setProductoNotas(productoPz)}>
                             📝 Notas
+                          </button>
+                        )}
+                        {tomablesPz > 0 && (
+                          <button
+                            className="btn btn-sm"
+                            title="Hay unidades de este producto en stock: tomalas para este pedido sin volver a fabricarlas"
+                            onClick={() => setPiezaStock({ pieza: pz, producto: productoPz })}
+                          >
+                            📦 Usar stock · {tomablesPz}
                           </button>
                         )}
                         {archivosPz.length > 0 && (
@@ -1694,6 +1733,16 @@ export default function ModalPedidoDetalle({ isOpen, onClose, pedidoId, onEditOr
           <button className="btn btn-primary" onClick={handleSave}>Guardar cambios</button>
         </div>
       </div>
+
+      {/* Tomar unidades del stock de un producto para una pieza. */}
+      {piezaStock && (
+        <ModalUsarStock
+          pieza={piezaStock.pieza}
+          producto={piezaStock.producto}
+          onConfirmar={(tomas) => aplicarStock(piezaStock.pieza, piezaStock.producto, tomas)}
+          onClose={() => setPiezaStock(null)}
+        />
+      )}
 
       {/* Unir otro pedido abierto en este. */}
       {unirAbierto && (

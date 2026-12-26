@@ -8,6 +8,7 @@
 // entre los colores de la versión (ver estimarConsumoPedido).
 
 import { esSinImpresion } from './productoSinImpresion';
+import { deStockDeVersion, piezaTodaDeStock } from './usoStock';
 
 const normal = (t) => String(t || '').trim().toLowerCase();
 const hex6 = (h) => String(h || '').replace('#', '').slice(0, 6).toLowerCase();
@@ -57,7 +58,9 @@ export function estimarConsumoPedido(pedido, biblioteca, cfg) {
     const tipoUnico = materiales?.[0]?.type || pz.tipoFilamento || '';
 
     versiones.forEach((v, iv) => {
-      const cantidad = Number(v.cantidad) || 0;
+      // Lo que salió de stock ya se fabricó (y se descontó al fabricarlo): no vuelve a consumir.
+      const cantidad = Math.max(0, (Number(v.cantidad) || 0) - deStockDeVersion(v));
+      if (!cantidad) return;
       const coloresVersion = [v.color, v.colorSecundario].filter(Boolean).join(' + ');
       const version = `${cantidad} u.${coloresVersion ? ` · ${coloresVersion}` : ''}`;
       const base = { pieza: pz.nombre, version };
@@ -109,7 +112,8 @@ export function estimarConsumoPedido(pedido, biblioteca, cfg) {
 export const pedidoSinConsumo = (pedido, biblioteca) => {
   const piezas = pedido?.piezas || [];
   if (!piezas.length || (pedido?.insumos || []).some((i) => i.nombre)) return false;
-  return piezas.every((pz) => pz.sinImpresion || esSinImpresion((biblioteca || []).find((b) => normal(b.nombre) === normal(pz.nombre))));
+  // Tampoco hay nada que descontar si todo salió de stock.
+  return piezas.every((pz) => pz.sinImpresion || piezaTodaDeStock(pz) || esSinImpresion((biblioteca || []).find((b) => normal(b.nombre) === normal(pz.nombre))));
 };
 
 // Artículo del inventario propuesto para una línea de filamento: mismo

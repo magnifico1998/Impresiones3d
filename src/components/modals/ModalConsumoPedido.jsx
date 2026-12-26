@@ -15,8 +15,12 @@ import CampoNumero from '../CampoNumero';
 // insumos del pedido, sugiere de qué artículo del inventario sale cada cosa,
 // y al confirmar registra los consumos vinculados al pedido, uno por
 // artículo. Todo se puede corregir antes de confirmar.
+//
+// También se usa al fabricar para stock (ModalFabricarStock): `pedido` es entonces una pieza armada con la cantidad a
+// fabricar, y `produccion` = { nota, productoId, onListo } cambia los textos, registra los consumos sin pedido y, una vez
+// descontado, llama a onListo() para que el padre sume las unidades al stock.
 
-export default function ModalConsumoPedido({ pedido, onClose }) {
+export default function ModalConsumoPedido({ pedido, onClose, produccion = null }) {
   const { compras } = useCompras();
   const { bibliotecaTodos: biblioteca } = useBiblioteca();
   const { cfg } = useConfig();
@@ -47,7 +51,15 @@ export default function ModalConsumoPedido({ pedido, onClose }) {
   const aDescontar = [...filas.filamento, ...filas.insumos].filter((f) => f.articulo && parseFloat(f.cantidad) > 0);
 
   const confirmar = async () => {
-    const numero = `Pedido #${String(pedido.id).padStart(4, '0')}`;
+    const numero = produccion ? produccion.nota : `Pedido #${String(pedido.id).padStart(4, '0')}`;
+    // Fabricando para stock, sin nada elegido las unidades se suman igual al stock (no hay pedido que marcar).
+    if (produccion && aDescontar.length === 0) {
+      if (!(await confirmarDialogo('No elegiste ningún rollo ni insumo: las unidades se suman al stock sin descontar nada del inventario.', { titulo: 'Sumar sin descontar', textoConfirmar: 'Sumar al stock' }))) return;
+      setGuardando(true);
+      await produccion.onListo();
+      setGuardando(false);
+      return;
+    }
     // Sin nada elegido: se confirma y queda la marca de que se revisó, así el
     // pedido no vuelve a pedir el descuento (se deshace desde su detalle).
     if (aDescontar.length === 0) {
@@ -73,10 +85,14 @@ export default function ModalConsumoPedido({ pedido, onClose }) {
       const a = articuloDe(clave);
       ok = (await agregarMovimiento({
         clave, nombre: a?.nombre || clave, tipo: 'consumo', cantidad: -Math.round(cantidad * 10) / 10,
-        fecha: fechaLocalHoy(), pedidoId: String(pedido.id), nota: [numero, pedido.cliente].filter(Boolean).join(' · ')
+        fecha: fechaLocalHoy(), pedidoId: produccion ? null : String(pedido.id), nota: [numero, pedido.cliente].filter(Boolean).join(' · '),
+        ...(produccion ? { produccion: true, productoId: String(produccion.productoId) } : {})
       })) && ok;
     }
+    // Ya se descontó: ahora el padre suma las unidades al stock (si falla, avisa él; no se vuelve a descontar).
+    if (ok && produccion) await produccion.onListo();
     setGuardando(false);
+    if (ok && produccion) return;
     if (ok) {
       showToast(`Se descontaron ${porArticulo.size} artículo${porArticulo.size === 1 ? '' : 's'} del inventario.`);
       onClose();
@@ -119,7 +135,7 @@ export default function ModalConsumoPedido({ pedido, onClose }) {
   return createPortal(
     <div className="modal-overlay open" {...capaModal} style={{ zIndex: 120, padding: '20px 16px' }}>
       <div className="modal modal-wide" onClick={(e) => e.stopPropagation()} style={{ margin: 'auto', maxWidth: '820px' }}>
-        <div className="modal-title">Descontar del inventario · Pedido #{String(pedido.id).padStart(4, '0')}</div>
+        <div className="modal-title">Descontar del inventario · {produccion ? produccion.nota : `Pedido #${String(pedido.id).padStart(4, '0')}`}</div>
         <div style={{ fontSize: '12px', color: 'var(--text2)', marginBottom: '12px' }}>
           Estimado con los gramos de cada producto y los colores de cada versión (incluye el desperdicio). En los multicolor, el material con más gramos
           va al color principal de la versión y el siguiente al color 2. Revisá y corregí lo que haga falta: si dos filas salen del mismo rollo, se descuentan juntas.

@@ -5,6 +5,8 @@ import { fechaLocalHoy } from '../../utils/fechaCompletado';
 import { piezaDesdeBiblioteca } from '../../utils/piezaPedido';
 import { useCapaModal } from '../CapaModal';
 import CampoMoneda from '../CampoMoneda';
+import { descontarStock, repartirConStock, stockTotal, textoStock } from '../../utils/stock';
+import { estadoSegunAvance } from '../../utils/usoStock';
 import { confirmarPedidoNuevoDeCliente } from '../../utils/unirPedidos';
 import { tiendaDe } from '../../utils/tiendas';
 import { combinacionElegida } from '../../utils/combinacionesColor';
@@ -14,7 +16,7 @@ import CampoNumero from '../CampoNumero';
 export default function ModalArmarPedido({ isOpen, onClose, selectedProdIds, fixedOrderId, onClearSelection, onViewOrder, onAgregadoAPedido }) {
   const capaModal = useCapaModal({ onClose, activo: isOpen });
   const { pedidos, addPedido, updatePedido } = usePedidos();
-  const { bibliotecaTodos: biblioteca } = useBiblioteca();
+  const { bibliotecaTodos: biblioteca, updateProducto } = useBiblioteca();
   const { cfg, getNewId, fmt } = useConfig();
   const { showToast, setActivePage } = useUi();
   const { clientesTodos, addCliente } = useClientes();
@@ -183,16 +185,28 @@ export default function ModalArmarPedido({ isOpen, onClose, selectedProdIds, fix
     }));
   };
 
+  // Lo que hay en stock del producto para las versiones (colores) de este ítem, si se eligió tomarlo.
+  const repartoDeStock = (it) => (it.usarStock ? repartirConStock(biblioteca.find(p => p.id === it.prodId)?.stock, it.versiones || []) : null);
+
   const construirPiezaDesdeBibParaPedido = (it) => {
     const prod = biblioteca.find(p => p.id === it.prodId) || {};
-    return piezaDesdeBiblioteca(prod, {
+    const pieza = piezaDesdeBiblioteca(prod, {
       id: getNewId(),
       nombre: it.nombre,
       cantidad: it.cantidad,
       precioUnitario: it.precioEstimado,
       versiones: it.versiones || []
     }, cfg);
+    const reparto = repartoDeStock(it);
+    if (!reparto) return pieza;
+    // Lo que sale de stock ya está hecho (y sus insumos ya se descontaron al fabricarlo): ver utils/usoStock.js.
+    const versiones = pieza.versiones.map((v, i) => ({ ...v, deStock: reparto[i].deStock, realizados: reparto[i].deStock }));
+    const elaborados = versiones.reduce((s, v) => s + v.realizados, 0);
+    return { ...pieza, versiones, elaborados, completada: elaborados >= pieza.cantidad };
   };
+
+  // Marca/desmarca "tomar del stock" de un ítem.
+  const handleUsarStock = (idx, usar) => setArmarPedidoItems(prev => prev.map((item, i) => (i === idx ? { ...item, usarStock: usar } : item)));
 
   const handleConfirm = async () => {
     if (!armarPedidoItems.length) {
@@ -215,6 +229,19 @@ export default function ModalArmarPedido({ isOpen, onClose, selectedProdIds, fix
     const finalPriceVal = parseFloat(montoFinal) || 0;
     const shippingVal = parseFloat(envio) || 0;
     const nuevasPiezas = armarPedidoItems.map(construirPiezaDesdeBibParaPedido);
+    // Stock que hay que bajar de los productos una vez guardado el pedido.
+    const descuentosStock = armarPedidoItems
+      .map((it) => ({ prodId: it.prodId, nombre: it.nombre, reparto: repartoDeStock(it) }))
+      .filter((d) => d.reparto && d.reparto.some((v) => v.deStock > 0));
+    const bajarStock = async () => {
+      for (const d of descuentosStock) {
+        try {
+          await updateProducto(d.prodId, (p) => ({ ...p, stock: descontarStock(p.stock, d.reparto) }));
+        } catch {
+          showToast(`El pedido se armó, pero no se pudo bajar el stock de ${d.nombre}. Ajustalo en Productos en stock.`, 'error', 9000);
+        }
+      }
+    };
 
     let pedidoDestinoId = null;
 
@@ -232,7 +259,8 @@ export default function ModalArmarPedido({ isOpen, onClose, selectedProdIds, fix
         id: newIdVal,
         cliente: cName,
         desc: orderDesc,
-        estado: 'pendiente',
+        // Con unidades tomadas del stock el pedido ya trae avance (todo de stock = listo p/ entregar).
+        estado: estadoSegunAvance(nuevasPiezas),
         fechaPedido: fechaPedido || fechaLocalHoy(),
         fechaEntrega: fechaEntrega || '',
         notaGeneral: '',
@@ -249,6 +277,7 @@ export default function ModalArmarPedido({ isOpen, onClose, selectedProdIds, fix
       // no se sigue: nada de cliente nuevo ni de "pedido armado".
       if (!(await addPedido(nuevo))) return;
       pedidoDestinoId = newIdVal;
+      await bajarStock();
 
       // Mismo criterio que ModalPedido.jsx / ModalAgregarPieza.jsx: si el
       // cliente no existe todavía, se da de alta automáticamente (datos de
@@ -282,6 +311,7 @@ export default function ModalArmarPedido({ isOpen, onClose, selectedProdIds, fix
         envio: (parseFloat(p.envio) || 0) + shippingVal
       }));
       pedidoDestinoId = targetId;
+      await bajarStock();
     }
 
     if (onClearSelection) {
@@ -414,6 +444,23 @@ export default function ModalArmarPedido({ isOpen, onClose, selectedProdIds, fix
                       <div style={{ fontFamily: 'var(--mono)', fontWeight: 600, padding: '8px 0' }}>{fmt(subtotal)}</div>
                     </div>
                   </div>
+
+                  {/* Productos terminados en stock: se pueden tomar para este pedido, por color. */}
+                  {(() => {
+                    const prod = biblioteca.find(p => p.id === it.prodId);
+                    if (!prod || !stockTotal(prod.stock)) return null;
+                    const tomables = repartirConStock(prod.stock, it.versiones || []).reduce((s, v) => s + v.deStock, 0);
+                    return (
+                      <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '12px', margin: '8px 0 2px', cursor: 'pointer' }}>
+                        <input type="checkbox" checked={!!it.usarStock} disabled={!tomables && !it.usarStock} onChange={(e) => handleUsarStock(idx, e.target.checked)} style={{ marginTop: '2px' }} />
+                        <span>
+                          📦 Tomar del stock: <b>{tomables}</b> de {it.cantidad} u. según los colores elegidos
+                          <span style={{ color: 'var(--text3)' }}> · en stock: {textoStock(prod.stock)}</span>
+                          {!tomables && <span style={{ color: 'var(--warn)' }}> · elegí un color que tenga stock</span>}
+                        </span>
+                      </label>
+                    );
+                  })()}
 
                   {/* Version breakdown inside compile card */}
                   {tieneVersiones && (

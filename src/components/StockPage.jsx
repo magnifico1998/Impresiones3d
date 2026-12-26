@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { useBiblioteca, useCatalogo, useConfig } from '../context/contextos';
 import ModalStockProducto from './modals/ModalStockProducto';
+import ModalFabricarStock from './modals/ModalFabricarStock';
+import { esSinImpresion } from '../utils/productoSinImpresion';
 import { normalizarStock, stockTotal, textoStock } from '../utils/stock';
 
 // Productos en stock: las unidades terminadas de cada producto de la Biblioteca. Son las que la tienda del
@@ -19,6 +21,7 @@ export default function StockPage() {
   const [catFiltro, setCatFiltro] = useState('');
   const [subFiltro, setSubFiltro] = useState('');
   const [editando, setEditando] = useState(null);
+  const [fabricando, setFabricando] = useState(null);
 
   const categorias = useMemo(() => [...new Set(biblioteca.map((p) => p.cat).filter(Boolean))].sort(porNombre), [biblioteca]);
   const haySinCat = useMemo(() => biblioteca.some((p) => !p.cat), [biblioteca]);
@@ -91,7 +94,12 @@ export default function StockPage() {
                   <td style={{ fontSize: '12px' }}>{total ? textoStock(p.stock) : <span style={{ color: 'var(--text3)' }}>Sin stock · a pedido</span>}
                     {hayColores && normalizarStock(p.stock).some((l) => !l.color) && <div style={{ color: 'var(--warn)', fontWeight: 600 }}>⚠ Hay stock sin color: asignale uno (Editar stock) para que se pueda vender</div>}</td>
                   <td style={{ textAlign: 'right', fontFamily: 'var(--mono)', fontWeight: 600 }}>{total}</td>
-                  <td style={{ textAlign: 'right' }}><button className="btn btn-sm" onClick={() => setEditando(p)}>Editar stock</button></td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    {!esSinImpresion(p) && (
+                      <button className="btn btn-sm btn-primary" style={{ marginRight: '6px' }} title="Sumar unidades fabricadas al stock y descontar sus insumos del inventario" onClick={() => setFabricando(p)}>Fabricar</button>
+                    )}
+                    <button className="btn btn-sm" onClick={() => setEditando(p)}>Editar stock</button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -100,6 +108,7 @@ export default function StockPage() {
       )}
 
       {editando && <ModalStockProducto producto={editando} onClose={() => setEditando(null)} />}
+      {fabricando && <ModalFabricarStock producto={fabricando} onClose={() => setFabricando(null)} />}
     </div>
   );
 }
