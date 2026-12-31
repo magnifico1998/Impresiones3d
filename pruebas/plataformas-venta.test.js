@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   PLATAFORMAS_POR_DEFECTO, plataformasDe, cargosDePedido, gananciaDePedido, montoALiberar, estadoLiberacion,
-  pendientesDeLiberar, fechaCorta
+  pendientesDeLiberar, fechaCorta, agruparLiberacionesPorDia, plataformasConLiberaciones
 } from '../src/utils/plataformasVenta';
 
 const pedido = (extra = {}) => ({
@@ -65,5 +65,39 @@ describe('Plataformas de venta y sus cargos', () => {
     expect(fechaCorta('2026-12-05')).toBe('05/12');
     expect(fechaCorta('')).toBe('');
     expect(fechaCorta(undefined)).toBe('');
+  });
+});
+
+describe('Dinero por liberar agrupado por día', () => {
+  const retenidos = [
+    pedido({ id: 1, plataforma: 'Mercado Libre', fechaLiberacion: '2026-12-20', costoPlataforma: 0, impuestosPlataforma: 0, envioPlataforma: 0 }),
+    pedido({ id: 2, plataforma: 'Tienda Nube', fechaLiberacion: '2026-12-20', precioVenta: 5000, costoPlataforma: 500, impuestosPlataforma: 0, envioPlataforma: 0 }),
+    pedido({ id: 3, plataforma: 'Mercado Libre', fechaLiberacion: '2026-12-18', precioVenta: 2000, costoPlataforma: 0, impuestosPlataforma: 0, envioPlataforma: 0 }),
+    pedido({ id: 4, plataforma: 'Mercado Libre', fechaLiberacion: '2026-12-20', precioVenta: 1000, costoPlataforma: 0, impuestosPlataforma: 0, envioPlataforma: 0 })
+  ];
+
+  it('junta por día, el más próximo primero, con total y cantidad', () => {
+    const dias = agruparLiberacionesPorDia(retenidos);
+    expect(dias.map((d) => [d.fecha, d.total, d.cantidad])).toEqual([['2026-12-18', 2000, 1], ['2026-12-20', 15500, 3]]);
+  });
+
+  it('cada día separa lo de cada plataforma, de mayor a menor', () => {
+    const [, dia20] = agruparLiberacionesPorDia(retenidos);
+    expect(dia20.porPlataforma).toEqual([
+      { plataforma: 'Mercado Libre', total: 11000, cantidad: 2 },
+      { plataforma: 'Tienda Nube', total: 4500, cantidad: 1 }
+    ]);
+    expect(dia20.pedidos.map((x) => [x.pedido.id, x.monto])).toEqual([[1, 10000], [2, 4500], [4, 1000]]);
+  });
+
+  it('filtrando por plataforma sólo cuentan sus pedidos, y los días sin nada desaparecen', () => {
+    const dias = agruparLiberacionesPorDia(retenidos, 'Tienda Nube');
+    expect(dias.map((d) => [d.fecha, d.total])).toEqual([['2026-12-20', 4500]]);
+    expect(agruparLiberacionesPorDia(retenidos, 'Etsy')).toEqual([]);
+  });
+
+  it('lista las plataformas con dinero retenido sin repetir', () => {
+    expect(plataformasConLiberaciones(retenidos)).toEqual(['Mercado Libre', 'Tienda Nube']);
+    expect(plataformasConLiberaciones([])).toEqual([]);
   });
 });

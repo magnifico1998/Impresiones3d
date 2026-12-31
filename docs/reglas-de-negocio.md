@@ -7,7 +7,7 @@ indica dónde vive en el código, para poder verificarla.
 > Este documento se mantiene al día con el código. Si cambiás una regla,
 > actualizá la sección correspondiente en el mismo commit (ver `CLAUDE.md`).
 
-Última revisión: 2026-12-26 (el descuento de inventario sólo ofrece artículos con stock).
+Última revisión: 2026-12-31 (dinero retenido por liberar, por día y por plataforma).
 
 ---
 
@@ -993,6 +993,11 @@ tarjeta "Plataformas de venta" de Configuración → Aplicación, sección "Plat
   en "Cargos del período": una fila por concepto de cada pedido (costo de venta, impuestos, envío a cargo). No se
   descuentan dos veces: la ganancia resta los cargos una sola vez, aunque "Calcular gastos con el costo completo del
   producto" deje de restar las compras.
+- **Por día y por plataforma:** "Dinero retenido por liberar" se agrupa por **día de liberación** (el más próximo primero): cada
+  día muestra cuántos pedidos y cuánto se espera recibir ese día y, sin filtro, el subtotal de cada plataforma, para
+  controlarlo contra lo que informa cada una. Con más de una plataforma con dinero retenido aparece un **filtro por
+  plataforma** (el título y los totales siguen al filtro; las tarjetas de arriba siguen mostrando todo). Un pedido se
+  cuenta en el día de su fecha de liberación; ese mismo día ya figura como liberado y sale de la lista.
 - **Detalle plegable:** "Dinero retenido por liberar" (abierto de entrada) y "Cargos del período" (cerrado) se abren y
   cierran tocando el título, y recuerdan en el navegador cómo quedaron.
 - **Liberación del dinero:** lo que la plataforma tiene que acreditar es el precio neto menos los cargos (el envío que

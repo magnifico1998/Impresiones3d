@@ -13,7 +13,7 @@ import SeccionesPersonalizables from './SeccionesPersonalizables';
 import TarjetaColapsable from './TarjetaColapsable';
 import { PestanasTienda } from './SelectorTienda';
 import { VISTA_TODAS } from '../utils/tiendas';
-import { cargosDePedido, fechaCorta, montoALiberar, pendientesDeLiberar } from '../utils/plataformasVenta';
+import { agruparLiberacionesPorDia, cargosDePedido, fechaCorta, montoALiberar, pendientesDeLiberar, plataformasConLiberaciones } from '../utils/plataformasVenta';
 
 // Cuántos días faltan hasta un Timestamp de Firestore, redondeado para
 // arriba (así "faltan 0 días" nunca se muestra como "ya venció" de
@@ -345,6 +345,14 @@ export default function ResumenPage() {
   // Dinero retenido por las plataformas: no depende del período elegido, es lo que falta que te acrediten hoy.
   const pendientesLiberacion = useMemo(() => pendientesDeLiberar(pedidos, fechaLocalHoy()), [pedidos]);
   const totalPorLiberar = pendientesLiberacion.reduce((s, p) => s + montoALiberar(p), 0);
+  // Detalle por día y filtro por plataforma, para controlar día a día lo que cada plataforma tiene que acreditar.
+  const [filtroLiberacion, setFiltroLiberacion] = useState('');
+  const plataformasLiberacion = useMemo(() => plataformasConLiberaciones(pendientesLiberacion), [pendientesLiberacion]);
+  // Si la plataforma elegida ya no tiene nada retenido (se liberó o se cambió), se vuelve a ver todo.
+  const filtroActivo = plataformasLiberacion.includes(filtroLiberacion) ? filtroLiberacion : '';
+  const diasLiberacion = useMemo(() => agruparLiberacionesPorDia(pendientesLiberacion, filtroActivo), [pendientesLiberacion, filtroActivo]);
+  const totalLiberacionFiltrado = diasLiberacion.reduce((s, d) => s + d.total, 0);
+  const pedidosLiberacionFiltrados = diasLiberacion.reduce((s, d) => s + d.cantidad, 0);
 
   // Aggregate helpers for graph -- reciben la lista de MOVIMIENTOS de venta
   // del período ({ monto, fecha }, ver utils/finanzasPedido.js), no pedidos:
@@ -820,26 +828,50 @@ export default function ResumenPage() {
             abiertaInicial
             clave="resumen.liberaciones"
             titulo="Dinero retenido por liberar"
-            resumen={`${pendientesLiberacion.length} pedido${pendientesLiberacion.length === 1 ? '' : 's'} · ${fmt(totalPorLiberar)}`}
+            resumen={`${pedidosLiberacionFiltrados} pedido${pedidosLiberacionFiltrados === 1 ? '' : 's'} · ${fmt(totalLiberacionFiltrado)}${filtroActivo ? ` · ${filtroActivo}` : ''}`}
           >
+            {plataformasLiberacion.length > 1 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
+                <label htmlFor="filtro-liberacion" style={{ fontSize: '12px', color: 'var(--text3)' }}>Plataforma</label>
+                <select id="filtro-liberacion" value={filtroActivo} onChange={(e) => setFiltroLiberacion(e.target.value)} style={{ width: 'auto', minWidth: '180px' }}>
+                  <option value="">Todas ({fmt(totalPorLiberar)})</option>
+                  {plataformasLiberacion.map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </div>
+            )}
             <div className="res-tabla-wrap">
               <table className="data-table" style={{ width: '100%' }}>
                 <thead>
                   <tr>
-                    <th>Libera</th>
                     <th>Plataforma</th>
                     <th>Cliente</th>
                     <th style={{ textAlign: 'right' }}>A recibir</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {pendientesLiberacion.map((p) => (
-                    <tr key={p.id}>
-                      <td style={{ fontFamily: 'var(--mono)', whiteSpace: 'nowrap' }}>{p.fechaLiberacion.split('-').reverse().join('/')}</td>
-                      <td>{p.plataforma}</td>
-                      <td style={{ fontWeight: 500 }}>{p.cliente}</td>
-                      <td style={{ fontFamily: 'var(--mono)', textAlign: 'right', color: 'var(--accent)', fontWeight: 600 }}>{fmt(montoALiberar(p))}</td>
-                    </tr>
+                  {diasLiberacion.map((d) => (
+                    <React.Fragment key={d.fecha}>
+                      {/* Un renglón por día con lo que se espera recibir ese día (y, sin filtro, cuánto de cada plataforma). */}
+                      <tr style={{ background: 'var(--bg3)' }}>
+                        <td colSpan={2} style={{ fontWeight: 700 }}>
+                          <span style={{ fontFamily: 'var(--mono)' }}>
+                            {new Date(`${d.fecha}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}
+                          </span>
+                          <span style={{ fontWeight: 400, fontSize: '12px', color: 'var(--text3)', marginLeft: '8px' }}>
+                            {d.cantidad} pedido{d.cantidad === 1 ? '' : 's'}
+                            {!filtroActivo && d.porPlataforma.length > 1 && ` · ${d.porPlataforma.map((s) => `${s.plataforma} ${fmt(s.total)}`).join(' · ')}`}
+                          </span>
+                        </td>
+                        <td style={{ fontFamily: 'var(--mono)', textAlign: 'right', color: 'var(--accent)', fontWeight: 700 }}>{fmt(d.total)}</td>
+                      </tr>
+                      {d.pedidos.map(({ pedido, monto }) => (
+                        <tr key={pedido.id}>
+                          <td>{pedido.plataforma}</td>
+                          <td style={{ fontWeight: 500 }}>{pedido.cliente}</td>
+                          <td style={{ fontFamily: 'var(--mono)', textAlign: 'right' }}>{fmt(monto)}</td>
+                        </tr>
+                      ))}
+                    </React.Fragment>
                   ))}
                 </tbody>
               </table>
