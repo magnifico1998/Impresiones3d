@@ -13,7 +13,7 @@ import SeccionesPersonalizables from './SeccionesPersonalizables';
 import TarjetaColapsable from './TarjetaColapsable';
 import { PestanasTienda } from './SelectorTienda';
 import { VISTA_TODAS } from '../utils/tiendas';
-import { agruparLiberacionesPorDia, cargosDePedido, fechaCorta, montoALiberar, pendientesDeLiberar, plataformasConLiberaciones } from '../utils/plataformasVenta';
+import { agruparLiberacionesPorPlataforma, cargosDePedido, fechaCorta, montoALiberar, pendientesDeLiberar, plataformasConLiberaciones } from '../utils/plataformasVenta';
 
 // Cuántos días faltan hasta un Timestamp de Firestore, redondeado para
 // arriba (así "faltan 0 días" nunca se muestra como "ya venció" de
@@ -350,9 +350,25 @@ export default function ResumenPage() {
   const plataformasLiberacion = useMemo(() => plataformasConLiberaciones(pendientesLiberacion), [pendientesLiberacion]);
   // Si la plataforma elegida ya no tiene nada retenido (se liberó o se cambió), se vuelve a ver todo.
   const filtroActivo = plataformasLiberacion.includes(filtroLiberacion) ? filtroLiberacion : '';
-  const diasLiberacion = useMemo(() => agruparLiberacionesPorDia(pendientesLiberacion, filtroActivo), [pendientesLiberacion, filtroActivo]);
-  const totalLiberacionFiltrado = diasLiberacion.reduce((s, d) => s + d.total, 0);
-  const pedidosLiberacionFiltrados = diasLiberacion.reduce((s, d) => s + d.cantidad, 0);
+  const gruposLiberacion = useMemo(() => agruparLiberacionesPorPlataforma(pendientesLiberacion, filtroActivo), [pendientesLiberacion, filtroActivo]);
+  // Renglones abiertos del detalle ("Mercado Libre" = una plataforma, "Mercado Libre|2026-12-20" = un día de esa plataforma).
+  const [liberacionesAbiertas, setLiberacionesAbiertas] = useState(() => new Set());
+  const hayAbiertas = liberacionesAbiertas.size > 0;
+  const alternarLiberacion = (clave) => setLiberacionesAbiertas((prev) => {
+    const sig = new Set(prev);
+    if (sig.has(clave)) sig.delete(clave); else sig.add(clave);
+    return sig;
+  });
+  // Un renglón que se abre y cierra con clic o con el teclado.
+  const filaPlegable = (clave) => ({
+    role: 'button',
+    tabIndex: 0,
+    'aria-expanded': liberacionesAbiertas.has(clave),
+    onClick: () => alternarLiberacion(clave),
+    onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternarLiberacion(clave); } }
+  });
+  const totalLiberacionFiltrado = gruposLiberacion.reduce((s, g) => s + g.total, 0);
+  const pedidosLiberacionFiltrados = gruposLiberacion.reduce((s, g) => s + g.cantidad, 0);
 
   // Aggregate helpers for graph -- reciben la lista de MOVIMIENTOS de venta
   // del período ({ monto, fecha }, ver utils/finanzasPedido.js), no pedidos:
@@ -839,40 +855,66 @@ export default function ResumenPage() {
                 </select>
               </div>
             )}
+            {/* Plataforma → día → cliente: todo plegado de entrada; se abre tocando cada renglón. */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '6px' }}>
+              <button className="btn btn-sm" onClick={() => setLiberacionesAbiertas(hayAbiertas ? new Set() : new Set(gruposLiberacion.flatMap((g) => [g.plataforma, ...g.dias.map((d) => `${g.plataforma}|${d.fecha}`)])))}>
+                {hayAbiertas ? 'Cerrar todo' : 'Abrir todo'}
+              </button>
+            </div>
             <div className="res-tabla-wrap">
               <table className="data-table" style={{ width: '100%' }}>
                 <thead>
                   <tr>
-                    <th>Plataforma</th>
-                    <th>Cliente</th>
+                    <th>Plataforma · día · cliente</th>
                     <th style={{ textAlign: 'right' }}>A recibir</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {diasLiberacion.map((d) => (
-                    <React.Fragment key={d.fecha}>
-                      {/* Un renglón por día con lo que se espera recibir ese día (y, sin filtro, cuánto de cada plataforma). */}
-                      <tr style={{ background: 'var(--bg3)' }}>
-                        <td colSpan={2} style={{ fontWeight: 700 }}>
-                          <span style={{ fontFamily: 'var(--mono)' }}>
-                            {new Date(`${d.fecha}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}
-                          </span>
-                          <span style={{ fontWeight: 400, fontSize: '12px', color: 'var(--text3)', marginLeft: '8px' }}>
-                            {d.cantidad} pedido{d.cantidad === 1 ? '' : 's'}
-                            {!filtroActivo && d.porPlataforma.length > 1 && ` · ${d.porPlataforma.map((s) => `${s.plataforma} ${fmt(s.total)}`).join(' · ')}`}
-                          </span>
-                        </td>
-                        <td style={{ fontFamily: 'var(--mono)', textAlign: 'right', color: 'var(--accent)', fontWeight: 700 }}>{fmt(d.total)}</td>
-                      </tr>
-                      {d.pedidos.map(({ pedido, monto }) => (
-                        <tr key={pedido.id}>
-                          <td>{pedido.plataforma}</td>
-                          <td style={{ fontWeight: 500 }}>{pedido.cliente}</td>
-                          <td style={{ fontFamily: 'var(--mono)', textAlign: 'right' }}>{fmt(monto)}</td>
+                  {gruposLiberacion.map((g) => {
+                    const platAbierta = liberacionesAbiertas.has(g.plataforma);
+                    return (
+                      <React.Fragment key={g.plataforma}>
+                        <tr {...filaPlegable(g.plataforma)} style={{ background: 'var(--bg3)', cursor: 'pointer' }}>
+                          <td style={{ fontWeight: 700 }}>
+                            {platAbierta ? '▾' : '▸'} {g.plataforma}
+                            <span style={{ fontWeight: 400, fontSize: '12px', color: 'var(--text3)', marginLeft: '8px' }}>
+                              {g.cantidad} pedido{g.cantidad === 1 ? '' : 's'} · próxima liberación {fechaCorta(g.dias[0].fecha)}
+                            </span>
+                          </td>
+                          <td style={{ fontFamily: 'var(--mono)', textAlign: 'right', color: 'var(--accent)', fontWeight: 700 }}>{fmt(g.total)}</td>
                         </tr>
-                      ))}
-                    </React.Fragment>
-                  ))}
+                        {platAbierta && g.dias.map((d) => {
+                          const claveDia = `${g.plataforma}|${d.fecha}`;
+                          const diaAbierto = liberacionesAbiertas.has(claveDia);
+                          return (
+                            <React.Fragment key={claveDia}>
+                              <tr {...filaPlegable(claveDia)} style={{ cursor: 'pointer' }}>
+                                <td style={{ paddingLeft: '28px', fontWeight: 600 }}>
+                                  {diaAbierto ? '▾' : '▸'}{' '}
+                                  <span style={{ fontFamily: 'var(--mono)' }}>
+                                    {new Date(`${d.fecha}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}
+                                  </span>
+                                  <span style={{ fontWeight: 400, fontSize: '12px', color: 'var(--text3)', marginLeft: '8px' }}>
+                                    {d.cantidad} pedido{d.cantidad === 1 ? '' : 's'}
+                                  </span>
+                                </td>
+                                <td style={{ fontFamily: 'var(--mono)', textAlign: 'right', fontWeight: 600 }}>{fmt(d.total)}</td>
+                              </tr>
+                              {diaAbierto && d.pedidos.map(({ pedido, monto }) => (
+                                <tr key={pedido.id}>
+                                  <td style={{ paddingLeft: '56px', color: 'var(--text2)' }}>
+                                    {pedido.cliente || 'Sin nombre'}
+                                    <span style={{ fontSize: '11px', color: 'var(--text3)', marginLeft: '8px', fontFamily: 'var(--mono)' }}>#{String(pedido.id).padStart(4, '0')}</span>
+                                  </td>
+                                  <td style={{ fontFamily: 'var(--mono)', textAlign: 'right' }}>{fmt(monto)}</td>
+                                </tr>
+                              ))}
+                            </React.Fragment>
+                          );
+                        })}
+                      </React.Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

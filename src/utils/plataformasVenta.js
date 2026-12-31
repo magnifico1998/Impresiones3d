@@ -52,26 +52,27 @@ export const pendientesDeLiberar = (pedidos, hoy) =>
 export const plataformasConLiberaciones = (pedidos) =>
   [...new Set(pedidos.map((p) => p.plataforma).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 
-// Lo que falta liberar, agrupado por día de liberación (el más próximo primero), para controlarlo día por día contra
-// cada plataforma. plataforma: vacío = todas. Cada día trae su total, la cantidad de pedidos, el subtotal por plataforma
-// (de mayor a menor) y los pedidos con lo que se espera recibir de cada uno.
-export function agruparLiberacionesPorDia(pedidos, plataforma = '') {
-  const dias = new Map();
+// Lo que falta liberar, agrupado por plataforma y, dentro de cada una, por día de liberación (el más próximo primero), para
+// controlarlo contra lo que informa cada plataforma día por día. plataforma: vacío = todas. Cada plataforma trae su total,
+// la cantidad de pedidos y sus días; cada día, su total y los pedidos con lo que se espera recibir de cada uno. Las
+// plataformas van por orden alfabético.
+export function agruparLiberacionesPorPlataforma(pedidos, plataforma = '') {
+  const plataformas = new Map();
   pedidos.filter((p) => !plataforma || p.plataforma === plataforma).forEach((p) => {
     const monto = montoALiberar(p);
-    const dia = dias.get(p.fechaLiberacion) || { fecha: p.fechaLiberacion, total: 0, cantidad: 0, porPlataforma: new Map(), pedidos: [] };
+    const grupo = plataformas.get(p.plataforma) || { plataforma: p.plataforma, total: 0, cantidad: 0, dias: new Map() };
+    const dia = grupo.dias.get(p.fechaLiberacion) || { fecha: p.fechaLiberacion, total: 0, cantidad: 0, pedidos: [] };
     dia.total += monto;
     dia.cantidad += 1;
-    const sub = dia.porPlataforma.get(p.plataforma) || { plataforma: p.plataforma, total: 0, cantidad: 0 };
-    sub.total += monto;
-    sub.cantidad += 1;
-    dia.porPlataforma.set(p.plataforma, sub);
     dia.pedidos.push({ pedido: p, monto });
-    dias.set(p.fechaLiberacion, dia);
+    grupo.total += monto;
+    grupo.cantidad += 1;
+    grupo.dias.set(p.fechaLiberacion, dia);
+    plataformas.set(p.plataforma, grupo);
   });
-  return [...dias.values()]
-    .sort((a, b) => a.fecha.localeCompare(b.fecha))
-    .map((d) => ({ ...d, porPlataforma: [...d.porPlataforma.values()].sort((a, b) => b.total - a.total) }));
+  return [...plataformas.values()]
+    .sort((a, b) => a.plataforma.localeCompare(b.plataforma, 'es'))
+    .map((g) => ({ ...g, dias: [...g.dias.values()].sort((a, b) => a.fecha.localeCompare(b.fecha)) }));
 }
 
 export const fechaCorta = (f) => (typeof f === 'string' && f.length === 10 ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : '');

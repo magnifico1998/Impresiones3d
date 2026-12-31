@@ -7,7 +7,7 @@ indica dónde vive en el código, para poder verificarla.
 > Este documento se mantiene al día con el código. Si cambiás una regla,
 > actualizá la sección correspondiente en el mismo commit (ver `CLAUDE.md`).
 
-Última revisión: 2026-12-31 (el dinero sigue retenido todo el día de la liberación).
+Última revisión: 2026-12-31 (dinero retenido por liberar, plegable por plataforma y día).
 
 ---
 
@@ -993,9 +993,11 @@ tarjeta "Plataformas de venta" de Configuración → Aplicación, sección "Plat
   en "Cargos del período": una fila por concepto de cada pedido (costo de venta, impuestos, envío a cargo). No se
   descuentan dos veces: la ganancia resta los cargos una sola vez, aunque "Calcular gastos con el costo completo del
   producto" deje de restar las compras.
-- **Por día y por plataforma:** "Dinero retenido por liberar" se agrupa por **día de liberación** (el más próximo primero): cada
-  día muestra cuántos pedidos y cuánto se espera recibir ese día y, sin filtro, el subtotal de cada plataforma, para
-  controlarlo contra lo que informa cada una. Con más de una plataforma con dinero retenido aparece un **filtro por
+- **Por plataforma y por día:** "Dinero retenido por liberar" se agrupa por **plataforma** (orden alfabético) y, dentro de cada
+  una, por **día de liberación** (el más próximo primero), hasta llegar al **cliente**: todo arranca **plegado** y se
+  abre tocando cada renglón (plataforma → día → clientes), o con "Abrir todo" / "Cerrar todo". Cada plataforma muestra
+  su total, cuántos pedidos y su próxima liberación, y cada día cuánto se espera recibir ese día, para controlarlo día
+  por día contra lo que informa cada plataforma. Con más de una plataforma con dinero retenido aparece un **filtro por
   plataforma** (el título y los totales siguen al filtro; las tarjetas de arriba siguen mostrando todo). Un pedido se
   cuenta en el día de su fecha de liberación; ese mismo día **sigue en la lista** (la plataforma puede acreditar a última
   hora) y recién sale cuando pasa el día.
