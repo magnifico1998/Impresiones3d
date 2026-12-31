@@ -7,7 +7,7 @@ indica dónde vive en el código, para poder verificarla.
 > Este documento se mantiene al día con el código. Si cambiás una regla,
 > actualizá la sección correspondiente en el mismo commit (ver `CLAUDE.md`).
 
-Última revisión: 2026-12-31 (dinero retenido por liberar, por día y por plataforma).
+Última revisión: 2026-12-31 (el dinero sigue retenido todo el día de la liberación).
 
 ---
 
@@ -997,13 +997,14 @@ tarjeta "Plataformas de venta" de Configuración → Aplicación, sección "Plat
   día muestra cuántos pedidos y cuánto se espera recibir ese día y, sin filtro, el subtotal de cada plataforma, para
   controlarlo contra lo que informa cada una. Con más de una plataforma con dinero retenido aparece un **filtro por
   plataforma** (el título y los totales siguen al filtro; las tarjetas de arriba siguen mostrando todo). Un pedido se
-  cuenta en el día de su fecha de liberación; ese mismo día ya figura como liberado y sale de la lista.
+  cuenta en el día de su fecha de liberación; ese mismo día **sigue en la lista** (la plataforma puede acreditar a última
+  hora) y recién sale cuando pasa el día.
 - **Detalle plegable:** "Dinero retenido por liberar" (abierto de entrada) y "Cargos del período" (cerrado) se abren y
   cierran tocando el título, y recuerdan en el navegador cómo quedaron.
 - **Liberación del dinero:** lo que la plataforma tiene que acreditar es el precio neto menos los cargos (el envío que
-  paga el cliente se considera de paso hacia el correo). Mientras `fechaLiberacion` sea posterior a hoy el pedido muestra
-  "libera dd/mm" y suma a **Por liberar** del Resumen (sección "Plataformas de venta": cargos del período, monto
-  retenido, próxima liberación y la lista, la más próxima primero). El día de la fecha ya se considera liberado. No
+  paga el cliente se considera de paso hacia el correo). Mientras `fechaLiberacion` sea hoy o posterior el pedido muestra
+  "libera dd/mm" ("libera hoy" el mismo día) y suma a **Por liberar** del Resumen (sección "Plataformas de venta": cargos del período, monto
+  retenido, próxima liberación y la lista, la más próxima primero). El pedido pasa a "liberado" recién cuando termina el día de la fecha. No
   depende del período elegido. Los pedidos cancelados o en verificación no cuentan.
 - **Unir pedidos:** los cargos se suman, la plataforma es la del pedido que se conserva (o la del otro, si no tenía) y la
   liberación es la fecha más tardía.

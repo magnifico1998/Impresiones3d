@@ -38,10 +38,10 @@ describe('Plataformas de venta y sus cargos', () => {
     expect(montoALiberar(pedido({ estado: 'en_verificacion' }))).toBe(0);
   });
 
-  it('el dinero está retenido hasta la fecha de liberación', () => {
+  it('el dinero sigue retenido todo el día de la fecha de liberación y se libera al pasar el día', () => {
     expect(estadoLiberacion(pedido(), '2026-12-19')).toBe('pendiente');
-    // El día de la fecha ya está acreditado.
-    expect(estadoLiberacion(pedido(), '2026-12-20')).toBe('liberado');
+    // El mismo día puede acreditarse a última hora: sigue retenido hasta que termine.
+    expect(estadoLiberacion(pedido(), '2026-12-20')).toBe('pendiente');
     expect(estadoLiberacion(pedido(), '2026-12-21')).toBe('liberado');
   });
 
@@ -56,9 +56,10 @@ describe('Plataformas de venta y sus cargos', () => {
       pedido({ id: 3, fechaLiberacion: '2026-12-30' }),
       pedido({ id: 1, fechaLiberacion: '2026-12-18' }),
       pedido({ id: 2, fechaLiberacion: '2026-12-05' }), // ya liberado
+      pedido({ id: 5, fechaLiberacion: '2026-12-10' }), // se libera hoy: todavía retenido
       pedido({ id: 4, plataforma: '' })
     ];
-    expect(pendientesDeLiberar(pedidos, '2026-12-10').map((p) => p.id)).toEqual([1, 3]);
+    expect(pendientesDeLiberar(pedidos, '2026-12-10').map((p) => p.id)).toEqual([5, 1, 3]);
   });
 
   it('muestra la fecha corta día/mes', () => {

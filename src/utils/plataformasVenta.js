@@ -35,10 +35,11 @@ const sinDinero = (p) => !p || p.estado === 'cancelado' || p.estado === 'en_veri
 // Lo que la plataforma le tiene que acreditar al vendedor por este pedido: el precio neto sin los cargos.
 export const montoALiberar = (p) => (sinDinero(p) ? 0 : Math.max(0, precioNeto(p) - cargosDePedido(p).total));
 
-// 'pendiente' (el dinero sigue retenido hasta la fecha), 'liberado' (la fecha ya llegó) o null (sin plataforma o sin fecha).
+// 'pendiente' (el dinero sigue retenido hasta que pase el día de la fecha), 'liberado' (el día de la fecha ya pasó) o null (sin plataforma o sin fecha).
 export function estadoLiberacion(p, hoy) {
   if (sinDinero(p) || !p.plataforma || !p.fechaLiberacion) return null;
-  return p.fechaLiberacion > hoy ? 'pendiente' : 'liberado';
+  // Hasta que termine el día de la fecha sigue retenido: la plataforma puede acreditar a última hora.
+  return p.fechaLiberacion >= hoy ? 'pendiente' : 'liberado';
 }
 
 // Pedidos con dinero todavía retenido, el que se libera antes primero.

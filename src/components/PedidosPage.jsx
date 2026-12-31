@@ -364,7 +364,7 @@ export default function PedidosPage({ onOpenNewOrder, onOpenOrderDetail }) {
                   title={`${p.plataforma}: el dinero ${liberacion === 'pendiente' ? 'se libera' : 'se liberó'} el ${p.fechaLiberacion.split('-').reverse().join('/')}`}
                   style={{ fontSize: '10px', flexShrink: 0, whiteSpace: 'nowrap' }}
                 >
-                  {liberacion === 'pendiente' ? `libera ${fechaCorta(p.fechaLiberacion)}` : 'liberado'}
+                  {liberacion === 'pendiente' ? (p.fechaLiberacion === fechaLocalHoy() ? 'libera hoy' : `libera ${fechaCorta(p.fechaLiberacion)}`) : 'liberado'}
                 </span>
               )}
               {badgeFactura(p) && (
